@@ -595,6 +595,32 @@ test.describe("窓の大きさ", () => {
     });
   }
 
+  // 883 は、最小の窓（900）から縦スクロールバーの幅（約17px）を引いた幅。
+  for (const width of [900, 883]) {
+    test(`幅 ${width} で、グループ名が語や数字の並びの途中で折り返さない（ja）`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 600 });
+      await openAssign(page, { language: "ja" });
+
+      const linesOf = (group, phrase) =>
+        id(page, `group-label-${group}`).evaluate((label, text) => {
+          const node = label.firstChild;
+          // 数字の間は改行しない空白（U+00A0）なので、普通の空白にそろえて探す。
+          const start = node.data.replaceAll("\u00a0", " ").indexOf(text);
+          if (start < 0) return `「${text}」が見つからない`;
+          const range = document.createRange();
+          range.setStart(node, start);
+          range.setEnd(node, start + text.length);
+          return new Set(Array.from(range.getClientRects()).map((rect) => Math.round(rect.top))).size;
+        }, phrase);
+
+      expect({
+        control: await linesOf("control", "ファンクション"),
+        digits_even: await linesOf("digits_even", "（0 2 4 6 8）"),
+        digits_odd: await linesOf("digits_odd", "（1 3 5 7 9）"),
+      }).toEqual({ control: 1, digits_even: 1, digits_odd: 1 });
+    });
+  }
+
   test("幅が足りないときは、キーボードの絵だけが横にスクロールする", async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 600 });
     await openAssign(page);

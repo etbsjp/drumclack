@@ -856,7 +856,7 @@ select {
 
 .group-label {
   font-size: 12px; /* 数字のグループ名が、最小の窓で1行に収まる大きさ（折り返すと行の高さが変わる） */
-  line-break: strict;
+  word-break: keep-all; /* 「ファンクション」などを語の途中で折らない */
   line-height: 1.35;
 }
 
