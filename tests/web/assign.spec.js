@@ -582,15 +582,28 @@ test.describe("窓の大きさ", () => {
       expect(clipped).toEqual([]);
 
       // キーをクリックして出る選択肢も、1行のまま収まる。
-      await key(page, "KeyA").click();
-      const menuProblems = await id(page, "key-menu")
-        .locator("[data-choice]")
-        .evaluateAll((items) => {
-          const base = Math.min(...items.map((item) => item.offsetHeight));
-          return items
-            .filter((item) => item.scrollWidth > item.clientWidth || item.offsetHeight > base + 2)
-            .map((item) => item.textContent);
-        });
+      // Backspace と Delete は、一番長い「グループに従う（クローズドリムショット）」が出るキー。
+      // 前に開いた位置が次の幅に響かないことも見るため、左寄りの A と右端のテンキー「-」の直後に続けて開く。
+      const menuProblems = [];
+      for (const [code, followed] of [
+        ["KeyA", "hat_closed"],
+        ["Backspace", "rim"],
+        ["NumpadSubtract", "hat_open"],
+        ["Delete", "rim"],
+      ]) {
+        await key(page, code).click();
+        await expect(id(page, "choice-follow")).toHaveAttribute("data-sound", followed);
+        const problems = await id(page, "key-menu")
+          .locator("[data-choice]")
+          .evaluateAll((items) => {
+            const base = Math.min(...items.map((item) => item.offsetHeight));
+            return items
+              .filter((item) => item.scrollWidth > item.clientWidth || item.offsetHeight > base + 2)
+              .map((item) => item.textContent);
+          });
+        menuProblems.push(...problems.map((text) => `${code}: ${text}`));
+        await page.keyboard.press("Escape");
+      }
       expect(menuProblems).toEqual([]);
     });
   }

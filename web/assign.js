@@ -381,6 +381,8 @@
     const menu = els.menu;
     const rect = anchor.getBoundingClientRect();
     const margin = 8;
+    // 前回の位置が残ったまま測ると、右寄りでは幅が縮んで文字が折り返すため、先に左端へ戻す。
+    menu.style.removeProperty("--menu-left");
     const width = menu.offsetWidth;
     const height = menu.offsetHeight;
     const left = Math.min(Math.max(margin, rect.left), window.innerWidth - width - margin);
