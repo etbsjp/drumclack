@@ -114,54 +114,120 @@ pub fn decide_window_at_launch(
 //  - Windows は色がそのまま出る。
 
 pub const ICON_SIZE: u32 = 32;
-/// 円の外側の半径（ピクセル）。
-const ICON_OUTER_RADIUS: f32 = 11.0;
-/// 「オフ」の輪の内側の半径。
-const ICON_RING_INNER_RADIUS: f32 = 8.0;
 /// Windows のトレイで使う色（RGB）。明るい背景でも暗い背景でも見える中間の色にしてある。
 const ICON_COLOR_ON: [u8; 3] = [46, 158, 91];
 const ICON_COLOR_OFF: [u8; 3] = [128, 128, 128];
 const ICON_COLOR_PROBLEM: [u8; 3] = [200, 95, 10];
 
-/// 「問題あり」の円から抜く「！」の位置（ピクセル。x の範囲, y の範囲）。
-/// 幅6pxの太さにして、小さい表示でもオンの円と取り違えにくくしてある。
-const BANG_BAR: ((f32, f32), (f32, f32)) = ((13.0, 19.0), (7.0, 18.0));
-const BANG_DOT: ((f32, f32), (f32, f32)) = ((13.0, 19.0), (21.0, 26.0));
+/// 横から見たドラムの形（ピクセル）。上下の縁は楕円の弧、左右は縦の直線。
+struct DrumShape {
+    /// 左右の中心から側面までの幅。
+    half_width: f32,
+    /// 上下の縁のふくらみ。
+    rim_height: f32,
+    /// 側面の上端と下端の y。
+    top: f32,
+    bottom: f32,
+}
 
-fn inside(rect: ((f32, f32), (f32, f32)), x: f32, y: f32) -> bool {
-    let ((x0, x1), (y0, y1)) = rect;
-    x >= x0 && x < x1 && y >= y0 && y < y1
+const DRUM_ON: DrumShape = DrumShape { half_width: 11.0, rim_height: 3.6, top: 15.0, bottom: 24.0 };
+/// 「オフ」は、この形を中心にした `DRUM_OFF_LINE_WIDTH` の太さの線で描く。
+const DRUM_OFF: DrumShape = DrumShape { half_width: 9.8, rim_height: 3.0, top: 15.0, bottom: 23.8 };
+const DRUM_OFF_LINE_WIDTH: f32 = 2.4;
+/// 「問題あり」はスティックを描かない分、大きくしてある。
+const DRUM_PROBLEM: DrumShape = DrumShape { half_width: 12.0, rim_height: 4.0, top: 9.0, bottom: 24.5 };
+
+/// スティック2本の両端（ピクセル。外側の端, ドラム側の端）と太さ。オンとオフで描く。
+const STICKS: [((f32, f32), (f32, f32)); 2] = [((5.5, 3.5), (13.0, 9.4)), ((26.5, 3.5), (19.0, 9.4))];
+const STICK_WIDTH: f32 = 2.4;
+
+/// 「問題あり」のドラムから抜く「！」の位置（ピクセル。x の範囲, y の範囲）。
+/// 幅6pxの太さにして、小さい表示でもオンのドラムと取り違えにくくしてある。
+const BANG_BAR: ((f32, f32), (f32, f32)) = ((13.0, 19.0), (8.0, 18.0));
+const BANG_DOT: ((f32, f32), (f32, f32)) = ((13.0, 19.0), (20.5, 25.0));
+
+/// 上下の縁の弧を何本の直線に分けて測るか。
+const RIM_SEGMENTS: usize = 32;
+
+/// 点から線分までの距離。
+fn distance_to_segment((x, y): (f32, f32), (ax, ay): (f32, f32), (bx, by): (f32, f32)) -> f32 {
+    let (dx, dy) = (bx - ax, by - ay);
+    let along = (((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+    (x - ax - along * dx).hypot(y - ay - along * dy)
+}
+
+impl DrumShape {
+    /// 点から輪郭までの距離。ドラムの内側は負の値で返す。
+    fn signed_distance(&self, point: (f32, f32)) -> f32 {
+        let center = ICON_SIZE as f32 / 2.0;
+        // 右端から左端までの弧。`side` は上の縁なら -1、下の縁なら 1。
+        let rim = |y: f32, side: f32, i: usize| {
+            let angle = std::f32::consts::PI * i as f32 / RIM_SEGMENTS as f32;
+            (center + self.half_width * angle.cos(), y + side * self.rim_height * angle.sin())
+        };
+
+        // 輪郭（左右の側面と上下の縁）のうち、いちばん近い所までの距離。
+        let (left, right) = (center - self.half_width, center + self.half_width);
+        let mut distance = distance_to_segment(point, (left, self.top), (left, self.bottom))
+            .min(distance_to_segment(point, (right, self.top), (right, self.bottom)));
+        for (y, side) in [(self.top, -1.0), (self.bottom, 1.0)] {
+            for i in 0..RIM_SEGMENTS {
+                distance = distance.min(distance_to_segment(point, rim(y, side, i), rim(y, side, i + 1)));
+            }
+        }
+
+        // 側面の範囲からはみ出した高さが、その x での縁のふくらみに収まっていれば内側。
+        let across = (point.0 - center) / self.half_width;
+        let beyond = (self.top - point.1).max(point.1 - self.bottom);
+        let inside = across.abs() < 1.0 && beyond < self.rim_height * (1.0 - across * across).sqrt();
+        if inside {
+            -distance
+        } else {
+            distance
+        }
+    }
+}
+
+/// 輪郭までの距離（内側が負）を、画素を塗る割合に変える。縁は1ピクセルほどなだらかになる。
+fn coverage_from_distance(distance: f32) -> f32 {
+    (0.5 - distance).clamp(0.0, 1.0)
+}
+
+/// 画素（中心の座標で渡す）のうち、四角に重なる面積の割合。
+fn rect_coverage(rect: ((f32, f32), (f32, f32)), (x, y): (f32, f32)) -> f32 {
+    let overlap = |(from, to): (f32, f32), at: f32| ((at + 0.5).min(to) - (at - 0.5).max(from)).max(0.0);
+    overlap(rect.0, x) * overlap(rect.1, y)
 }
 
 /// 状態ごとのアイコン（`ICON_SIZE` 四方の RGBA）。
-///  - オン: 塗りつぶした円
-///  - オフ: 輪（中が抜けている）
-///  - 問題あり: 塗りつぶした円に「！」が抜けている
+///  - オン: 塗りつぶしたドラムとスティック2本
+///  - オフ: 輪郭だけのドラム（中が抜けている）とスティック2本
+///  - 問題あり: スティックなしの大きめのドラムに「！」が抜けている
 pub fn icon_rgba(state: IconState) -> Vec<u8> {
     let color = match state {
         IconState::On => ICON_COLOR_ON,
         IconState::Off => ICON_COLOR_OFF,
         IconState::Problem => ICON_COLOR_PROBLEM,
     };
-    let center = ICON_SIZE as f32 / 2.0;
+    let sticks = |point| {
+        let nearest = STICKS.iter().map(|&(from, to)| distance_to_segment(point, from, to)).fold(f32::MAX, f32::min);
+        coverage_from_distance(nearest - STICK_WIDTH / 2.0)
+    };
     let mut pixels = Vec::with_capacity((ICON_SIZE * ICON_SIZE * 4) as usize);
     for row in 0..ICON_SIZE {
         for col in 0..ICON_SIZE {
-            let (x, y) = (col as f32 + 0.5, row as f32 + 0.5);
-            let distance = ((x - center).powi(2) + (y - center).powi(2)).sqrt();
-            // 縁を1ピクセルほどなだらかにする。
-            let mut coverage = (ICON_OUTER_RADIUS - distance + 0.5).clamp(0.0, 1.0);
-            match state {
+            let point = (col as f32 + 0.5, row as f32 + 0.5);
+            let coverage = match state {
+                IconState::On => coverage_from_distance(DRUM_ON.signed_distance(point)).max(sticks(point)),
                 IconState::Off => {
-                    coverage = coverage.min((distance - ICON_RING_INNER_RADIUS + 0.5).clamp(0.0, 1.0));
+                    let line = DRUM_OFF.signed_distance(point).abs() - DRUM_OFF_LINE_WIDTH / 2.0;
+                    coverage_from_distance(line).max(sticks(point))
                 }
                 IconState::Problem => {
-                    if inside(BANG_BAR, x, y) || inside(BANG_DOT, x, y) {
-                        coverage = 0.0;
-                    }
+                    let bang = rect_coverage(BANG_BAR, point) + rect_coverage(BANG_DOT, point);
+                    coverage_from_distance(DRUM_PROBLEM.signed_distance(point)) * (1.0 - bang)
                 }
-                IconState::On => {}
-            }
+            };
             pixels.extend_from_slice(&[color[0], color[1], color[2], (coverage * 255.0).round() as u8]);
         }
     }
@@ -600,6 +666,11 @@ mod tests {
         assert!(!nested.join("settings.json").exists(), "印は設定ファイルには書かない");
     }
 
+    /// アイコンの (x, y) の画素の不透明度。
+    fn icon_alpha(pixels: &[u8], x: u32, y: u32) -> u8 {
+        pixels[((y * ICON_SIZE + x) * 4 + 3) as usize]
+    }
+
     #[test]
     fn the_three_icons_are_really_different_pictures() {
         let on = icon_rgba(IconState::On);
@@ -611,12 +682,37 @@ mod tests {
         assert_ne!(on, problem);
         assert_ne!(off, problem);
 
-        let alpha = |pixels: &[u8], x: u32, y: u32| pixels[((y * ICON_SIZE + x) * 4 + 3) as usize];
+        // ドラムの胴の真ん中で、塗り・抜き・「！」の違いを見る。
         let c = ICON_SIZE / 2;
-        assert_eq!(alpha(&on, c, c), 255, "オンは中心まで塗られている");
-        assert_eq!(alpha(&off, c, c), 0, "オフは輪で、中心が抜けている");
-        assert_eq!(alpha(&problem, c, c - 4), 0, "問題ありは中心の上に「！」が抜けている");
-        assert_eq!(alpha(&on, 0, 0), 0, "角は透明");
+        assert_eq!(icon_alpha(&on, c, 19), 255, "オンは胴の中まで塗られている");
+        assert_eq!(icon_alpha(&off, c, 19), 0, "オフは輪郭だけで、胴の中が抜けている");
+        assert_eq!(icon_alpha(&off, 6, 19), 255, "オフにも胴の側面の線はある");
+        assert_eq!(icon_alpha(&problem, c, 12), 0, "問題ありは「！」が抜けている");
+        assert_eq!(icon_alpha(&problem, 8, 12), 255, "問題ありの「！」の横は塗られている");
+        for pixels in [&on, &off, &problem] {
+            assert_eq!(icon_alpha(pixels, 0, 0), 0, "角は透明");
+        }
+    }
+
+    #[test]
+    fn sticks_are_drawn_when_on_or_off_but_not_when_there_is_a_problem() {
+        // 左右のスティックの、外側の端の近くと、ドラム側の端の近く。
+        let stick_pixels = [(5, 3), (12, 8), (26, 3), (19, 8)];
+        for state in [IconState::On, IconState::Off] {
+            let pixels = icon_rgba(state);
+            for (x, y) in stick_pixels {
+                assert_eq!(icon_alpha(&pixels, x, y), 255, "{state:?}: ({x}, {y}) にスティックが無い");
+            }
+            assert_eq!(icon_alpha(&pixels, 16, 6), 0, "{state:?}: 2本のスティックの間は空いている");
+        }
+
+        // 問題ありのドラムは y=5 から始まる。それより上に何か描かれていれば、スティックが残っている。
+        let problem = icon_rgba(IconState::Problem);
+        for y in 0..5 {
+            for x in 0..ICON_SIZE {
+                assert_eq!(icon_alpha(&problem, x, y), 0, "問題あり: ({x}, {y}) にスティックが残っている");
+            }
+        }
     }
 
     // ---- メニューの文言 ----
@@ -665,12 +761,15 @@ mod tests {
     }
 
     #[test]
-    fn the_problem_mark_is_wide_enough_to_tell_from_the_on_circle() {
-        // 中心の行で、円の中の透明な画素（「！」の棒）が6px以上あること。
+    fn the_problem_mark_is_wide_enough_to_tell_from_the_on_drum() {
+        // 「！」の棒と点の各行で、左右を塗りに挟まれた透明な画素が6px以上続くこと。
         let pixels = icon_rgba(IconState::Problem);
-        let row = ICON_SIZE / 2 - 4;
-        let transparent = (0..ICON_SIZE).filter(|&x| pixels[((row * ICON_SIZE + x) * 4 + 3) as usize] == 0).count();
-        let outside = (0..ICON_SIZE).filter(|&x| (x as f32 + 0.5 - 16.0).abs() > ICON_OUTER_RADIUS).count();
-        assert!(transparent - outside >= 6, "「！」の太さが足りない: {}", transparent - outside);
+        for row in (8..18).chain(21..25) {
+            let c = ICON_SIZE / 2;
+            let left = (0..c).rev().take_while(|&x| icon_alpha(&pixels, x, row) == 0).count() as u32;
+            let right = (c..ICON_SIZE).take_while(|&x| icon_alpha(&pixels, x, row) == 0).count() as u32;
+            assert!(left < c && right < ICON_SIZE - c, "{row} 行目: 「！」の左右が塗られていない");
+            assert!(left + right >= 6, "{row} 行目: 「！」の太さが足りない: {}", left + right);
+        }
     }
 }
