@@ -55,6 +55,68 @@ async function pressPad(page, sound) {
   await page.mouse.up();
 }
 
+/**
+ * パッドの見た目の余白を、撮った画像の画素で測る（文字の行の高さによる見えない余分を含めないため）。
+ * 返すのは、枠線の内側から中身までの上下左右の余白と、名前の字面からキーの枠までの間隔（px）。
+ */
+async function measurePad(page, canvasPage, sound) {
+  const pad = id(page, `pad-${sound}`);
+  await pad.scrollIntoViewIfNeeded();
+  // 名前とキーの境目を探すための、キーの枠の縦の中央（パッドの上端から）。
+  const keyMiddle = await pad.evaluate((element) => {
+    const key = element.querySelector(".pad-key").getBoundingClientRect();
+    return Math.round((key.top + key.bottom) / 2 - element.getBoundingClientRect().top);
+  });
+  const png = (await pad.screenshot()).toString("base64");
+
+  return canvasPage.evaluate(
+    async ({ png, keyMiddle }) => {
+      // 画像を画素に戻す。
+      const image = new Image();
+      image.src = `data:image/png;base64,${png}`;
+      await image.decode();
+      const { width, height } = image;
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext("2d");
+      context.drawImage(image, 0, 0);
+      const data = context.getImageData(0, 0, width, height).data;
+
+      // 枠線（2px）とそのにじみを避けた内側で、パッドの地の色と違う画素を「中身」とみなす。
+      const border = 2;
+      const inset = 4;
+      const channel = (x, y, n) => data[(y * width + x) * 4 + n];
+      const isInk = (x, y) =>
+        [0, 1, 2].some((n) => Math.abs(channel(x, y, n) - channel(width >> 1, inset, n)) > 24);
+      const columns = [];
+      const rows = [];
+      for (let y = inset; y < height - inset; y++) {
+        for (let x = inset; x < width - inset; x++) {
+          // 四隅は角丸の枠線がかかるので除く。
+          const corner = Math.min(x, width - 1 - x) < 10 && Math.min(y, height - 1 - y) < 10;
+          if (corner || !isInk(x, y)) continue;
+          columns.push(x);
+          if (rows.at(-1) !== y) rows.push(y);
+        }
+      }
+
+      // キーの枠の中央から上へたどり、中身が途切れたところを名前とキーの間隔とする。
+      let keyTop = keyMiddle;
+      while (rows.includes(keyTop - 1)) keyTop--;
+      const nameBottom = Math.max(...rows.filter((y) => y < keyTop));
+      return {
+        left: Math.min(...columns) - border,
+        right: width - border - 1 - Math.max(...columns),
+        top: rows[0] - border,
+        bottom: height - border - 1 - rows.at(-1),
+        gap: keyTop - nameBottom - 1,
+      };
+    },
+    { png, keyMiddle },
+  );
+}
+
 // ============================================================================
 // パッド8個
 // ============================================================================
@@ -94,6 +156,51 @@ test.describe("パッド", () => {
     expect(await keys("tom_high")).toEqual(["L"]);
     expect(await keys("tom_low")).toEqual([";"]);
   });
+
+  // 885 と 883 は、最小の窓（900）から縦スクロールバーの幅（約15px・約17px）を引いた幅。
+  for (const width of [900, 885, 883]) {
+    for (const language of ["ja", "en"]) {
+      test(`幅 ${width} で、どのパッドも音の名前が1行に収まり、はみ出さない（${language}）`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 600 });
+        await openPlay(page, { language });
+
+        const problems = await page.locator('[data-testid="pads"] .pad').evaluateAll((pads) =>
+          pads.flatMap((pad) => {
+            // 文字そのものの位置を測る（要素の枠は、文字が折り返しても広がらないため）。
+            const range = document.createRange();
+            range.selectNodeContents(pad.querySelector(".pad-name"));
+            const lines = new Set(Array.from(range.getClientRects()).map((rect) => Math.round(rect.top))).size;
+            const text = range.getBoundingClientRect();
+            const style = getComputedStyle(pad);
+            const box = pad.getBoundingClientRect();
+            const left = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+            const right = box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+            const outside = text.left < left - 0.5 || text.right > right + 0.5;
+            return lines !== 1 || outside ? [`${pad.dataset.testid}: ${lines}行 幅${text.width}/${right - left}`] : [];
+          }),
+        );
+        expect(problems).toEqual([]);
+      });
+
+      test(`幅 ${width} で、どのパッドも内側の余白が、名前とキーの間隔より狭くない（${language}）`, async ({ page, context }) => {
+        await page.setViewportSize({ width, height: 600 });
+        await openPlay(page, { language });
+        // 画面側は CSP で data: の画像を読めないので、画素を読むのは別の空のページで行う。
+        const canvasPage = await context.newPage();
+
+        const problems = [];
+        for (const sound of SOUNDS) {
+          const { gap, ...margins } = await measurePad(page, canvasPage, sound);
+          // 間隔を測れていること（0 なら、名前とキーを見分けられていない）。
+          expect(gap, `pad-${sound} の間隔`).toBeGreaterThan(0);
+          if (Math.min(...Object.values(margins)) < gap) {
+            problems.push(`pad-${sound}: 間隔 ${gap} 余白 ${JSON.stringify(margins)}`);
+          }
+        }
+        expect(problems).toEqual([]);
+      });
+    }
+  }
 
   test("割り当てを変えると、パッドのキーも変わる（多いときは「ほか N 個」にまとめる）", async ({ page }) => {
     await openPlay(page, { play: { groups: { letters: "kick", space: "kick" }, keys: { KeyJ: "snare" } } });

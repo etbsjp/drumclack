@@ -28,6 +28,18 @@ async function pickSound(page, code, choice) {
   await id(page, `choice-${choice}`).click();
 }
 
+/** 開いている選択肢のうち、2行に折れたか、文字が切れた項目の文字を返す。 */
+function brokenChoices(page) {
+  return id(page, "key-menu")
+    .locator("[data-choice]")
+    .evaluateAll((items) => {
+      const base = Math.min(...items.map((item) => item.offsetHeight));
+      return items
+        .filter((item) => item.scrollWidth > item.clientWidth || item.offsetHeight > base + 2)
+        .map((item) => item.textContent);
+    });
+}
+
 const withOverrides = {
   typing: { groups: { letters: "snare" }, keys: { KeyJ: "kick", Numpad5: "none" } },
 };
@@ -554,6 +566,107 @@ test.describe("窓の大きさ", () => {
         expect(overflow).toEqual({ page: 0, keyboard: 0, selectsOutside: 0, labelsClipped: 0, keysOutside: 0 });
       });
     }
+  }
+
+  for (const language of ["ja", "en"]) {
+    test(`900×600 で、どの音を選んでも選択欄と選択肢の文字が切れない（${language}）`, async ({ page }) => {
+      await openAssign(page, { language });
+
+      // 選択欄は、中の文字が切れても scrollWidth に出ない。同じ見た目で幅を成り行きにした複製を作り、必要な幅を測る。
+      const clipped = await id(page, "assign-groups")
+        .locator("select")
+        .evaluateAll((selects) =>
+          selects.flatMap((select) =>
+            Array.from(select.options).flatMap((option) => {
+              const probe = select.cloneNode(false);
+              probe.style.width = "max-content";
+              probe.style.maxWidth = "none";
+              probe.style.justifySelf = "start";
+              probe.append(new Option(option.text));
+              select.after(probe);
+              const needed = probe.getBoundingClientRect().width;
+              probe.remove();
+              const actual = select.getBoundingClientRect().width;
+              return needed > actual ? [`${select.dataset.group}: ${option.text} ${needed}>${actual}`] : [];
+            }),
+          ),
+        );
+      expect(clipped).toEqual([]);
+
+      // キーをクリックして出る選択肢も、1行のまま収まる。
+      // Backspace と Delete は、一番長い「グループに従う（クローズドリムショット）」が出るキー。
+      // 前に開いた位置が次の幅に響かないことも見るため、左寄りの A と右端のテンキー「-」の直後に続けて開く。
+      const menuProblems = [];
+      for (const [code, followed] of [
+        ["KeyA", "hat_closed"],
+        ["Backspace", "rim"],
+        ["NumpadSubtract", "hat_open"],
+        ["Delete", "rim"],
+      ]) {
+        await key(page, code).click();
+        await expect(id(page, "choice-follow")).toHaveAttribute("data-sound", followed);
+        menuProblems.push(...(await brokenChoices(page)).map((text) => `${code}: ${text}`));
+        await page.keyboard.press("Escape");
+      }
+      expect(menuProblems).toEqual([]);
+    });
+  }
+
+  for (const language of ["ja", "en"]) {
+    test(`スクロールバーが幅を取っても、右側のキーの選択肢が2行にならない（${language}）`, async ({
+      playwright,
+      baseURL,
+      viewport,
+      locale,
+    }) => {
+      // Playwright は既定でスクロールバーを隠すので、隠さないブラウザを別に起動する。
+      const browser = await playwright.chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+      try {
+        const page = await browser.newPage({ baseURL, viewport, locale });
+        await openAssign(page, { language });
+
+        // スクロールバーが本当に幅を取っていること（取っていなければ、この検査は意味を持たない）。
+        const barWidth = await page.evaluate(() => window.innerWidth - document.documentElement.clientWidth);
+        expect(barWidth).toBeGreaterThan(0);
+
+        const problems = [];
+        for (const code of ["Delete", "Pause", "NumpadSubtract", "NumpadEnter"]) {
+          await key(page, code).click();
+          await expect(id(page, "choice-follow")).toBeVisible();
+          problems.push(...(await brokenChoices(page)).map((text) => `${code}: ${text}`));
+          await page.keyboard.press("Escape");
+        }
+        expect(problems).toEqual([]);
+      } finally {
+        await browser.close();
+      }
+    });
+  }
+
+  // 883 は、最小の窓（900）から縦スクロールバーの幅（約17px）を引いた幅。
+  for (const width of [900, 883]) {
+    test(`幅 ${width} で、グループ名が語や数字の並びの途中で折り返さない（ja）`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 600 });
+      await openAssign(page, { language: "ja" });
+
+      const linesOf = (group, phrase) =>
+        id(page, `group-label-${group}`).evaluate((label, text) => {
+          const node = label.firstChild;
+          // 数字の間は改行しない空白（U+00A0）なので、普通の空白にそろえて探す。
+          const start = node.data.replaceAll("\u00a0", " ").indexOf(text);
+          if (start < 0) return `「${text}」が見つからない`;
+          const range = document.createRange();
+          range.setStart(node, start);
+          range.setEnd(node, start + text.length);
+          return new Set(Array.from(range.getClientRects()).map((rect) => Math.round(rect.top))).size;
+        }, phrase);
+
+      expect({
+        control: await linesOf("control", "ファンクション"),
+        digits_even: await linesOf("digits_even", "（0 2 4 6 8）"),
+        digits_odd: await linesOf("digits_odd", "（1 3 5 7 9）"),
+      }).toEqual({ control: 1, digits_even: 1, digits_odd: 1 });
+    });
   }
 
   test("幅が足りないときは、キーボードの絵だけが横にスクロールする", async ({ page }) => {

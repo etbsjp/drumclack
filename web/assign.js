@@ -381,9 +381,11 @@
     const menu = els.menu;
     const rect = anchor.getBoundingClientRect();
     const margin = 8;
+    // 前回の位置が残ったまま測ると、右寄りでは幅が縮んで文字が折り返すため、先に左端へ戻す。
+    menu.style.removeProperty("--menu-left");
     const width = menu.offsetWidth;
     const height = menu.offsetHeight;
-    const left = Math.min(Math.max(margin, rect.left), window.innerWidth - width - margin);
+    const left = Math.min(Math.max(margin, rect.left), document.documentElement.clientWidth - width - margin);
     // 下に出して収まらなければ上へ。それでも収まらなければ、窓に収まる位置へ寄せる（中は縦にスクロール）。
     let top = rect.bottom + 4;
     if (top + height > window.innerHeight - margin) {
