@@ -196,11 +196,44 @@ impl Settings {
         })
     }
 
-    /// 書き出し用の JSON（人が読めるよう整形する）。
+    /// 書き出し用の JSON（人が読めるよう整形する）。中身は `to_file_value` の形。
     pub fn to_json_string(&self) -> String {
-        let mut text = serde_json::to_string_pretty(self).expect("設定は JSON に直せる");
+        let mut text = serde_json::to_string_pretty(&self.to_file_value()).expect("設定は JSON に直せる");
         text.push('\n');
         text
+    }
+
+    /// 設定ファイルに書く形。既定から変えた項目だけを入れ、`version` は常に入れる。
+    /// 割り当て（`typing` / `play`）は、空の `groups` / `keys` を書かず、両方空ならその組ごと書かない。
+    ///
+    /// 画面へ渡す形（`Serialize`）は全項目のまま。`Settings` に `skip_serializing_if` を付けると
+    /// 画面側の項目も欠けるため、差分にするのはこの書き出し専用の処理だけにする。
+    /// 既定と同じ値を書かないのは、後の版で既定を変えたときに、保存済みの利用者にも届けるため。
+    fn to_file_value(&self) -> Value {
+        let mut written = self.to_written_form_value();
+        let defaults = Settings::default().to_written_form_value();
+
+        if let (Some(fields), Some(default_fields)) = (written.as_object_mut(), defaults.as_object()) {
+            // 単純な項目と割り当ての組：既定と同じなら書かない。
+            fields.retain(|name, value| name == "version" || default_fields.get(name) != Some(&*value));
+
+            // 残った割り当ての組：空の groups / keys は書かない。
+            for section in ["typing", "play"] {
+                if let Some(inner) = fields.get_mut(section).and_then(Value::as_object_mut) {
+                    inner.retain(|_, entries| entries.as_object().is_some_and(|entries| !entries.is_empty()));
+                }
+            }
+        }
+        written
+    }
+
+    /// 全項目を、ファイルに書くときと同じ数値の表記で JSON の値にする。
+    ///
+    /// `serde_json::to_value` を直接使うと f32 が f64 に広がり、音量 0.3 が 0.30000001192092896 と
+    /// 書かれてしまう。一度文字列にして（f32 の短い表記）から読み直すことで、それを防ぐ。
+    fn to_written_form_value(&self) -> Value {
+        let text = serde_json::to_string(self).expect("設定は JSON に直せる");
+        serde_json::from_str(&text).expect("書いた JSON は読める")
     }
 }
 
@@ -301,8 +334,14 @@ mod tests {
         // 選ぶ前は auto。設定ファイルに項目が無い（#13 以前の形）ときも auto。
         assert_eq!(Settings::default().keyboard_layout, KeyboardLayout::Auto);
         assert_eq!(Settings::from_json_str("{}").unwrap().keyboard_layout, KeyboardLayout::Auto);
+        // 選ぶ前の auto は既定と同じなので、ファイルには書かない（読み直すと auto）。
         let written: Value = serde_json::from_str(&Settings::default().to_json_string()).unwrap();
-        assert_eq!(written["keyboard_layout"], json!("auto"));
+        assert!(written.get("keyboard_layout").is_none());
+        assert_eq!(Settings::from_value(&written).unwrap().keyboard_layout, KeyboardLayout::Auto);
+        // 選んだ値は書く。
+        let chosen_us = Settings { keyboard_layout: KeyboardLayout::Us, ..Settings::default() };
+        let written: Value = serde_json::from_str(&chosen_us.to_json_string()).unwrap();
+        assert_eq!(written["keyboard_layout"], json!("us"));
 
         // 既に jis / us と書かれたファイルは、そのまま読める（auto に戻さない）。
         for (name, expected) in
@@ -318,20 +357,77 @@ mod tests {
         assert_eq!(chosen.merged(&json!({"keyboard_layout": "auto"})).unwrap().keyboard_layout, KeyboardLayout::Auto);
     }
 
-    #[test]
-    fn untouched_settings_are_written_with_empty_groups_and_keys() {
-        let written: Value = serde_json::from_str(&Settings::default().to_json_string()).unwrap();
-        for section in ["typing", "play"] {
-            assert_eq!(written[section]["groups"], json!({}), "{section}.groups");
-            assert_eq!(written[section]["keys"], json!({}), "{section}.keys");
-        }
+    /// 1.0.0 で保存した形（既定と同じ値も全部入り）。
+    const FULL_1_0_0_JSON: &str = r#"{
+        "version": 1,
+        "kit": "808",
+        "enabled": true,
+        "volume": 0.8,
+        "dynamics": 0.6,
+        "language": "auto",
+        "keyboard_layout": "auto",
+        "first_sound_done": false,
+        "typing": {"groups": {}, "keys": {}},
+        "play": {"groups": {}, "keys": {}}
+    }"#;
+
+    fn written_value(settings: &Settings) -> Value {
+        serde_json::from_str(&settings.to_json_string()).unwrap()
     }
 
     #[test]
-    fn written_file_has_only_the_agreed_fields() {
-        // 押されたキーの履歴にあたる項目が紛れ込んだら落とす。
-        let written: Value = serde_json::from_str(&sample_expected().to_json_string()).unwrap();
-        let mut top: Vec<&str> = written.as_object().unwrap().keys().map(String::as_str).collect();
+    fn untouched_settings_are_written_as_version_only() {
+        // 既定のままなら、空の割り当ても含めて何も書かず、version だけが残る。
+        assert_eq!(written_value(&Settings::default()), json!({ "version": SETTINGS_VERSION }));
+    }
+
+    #[test]
+    fn volume_only_change_writes_only_volume() {
+        let settings = Settings { volume: 0.3, ..Settings::default() };
+        let written = written_value(&settings);
+        assert_eq!(written, json!({ "version": SETTINGS_VERSION, "volume": 0.3 }));
+        assert_eq!(Settings::from_value(&written).unwrap(), settings, "読み直すと同じ設定");
+    }
+
+    #[test]
+    fn volume_and_dynamics_are_written_in_their_short_form() {
+        // f32 を f64 に広げた表記（0.30000001192092896 など）で書かない。
+        let settings = Settings { volume: 0.3, dynamics: 0.7, ..Settings::default() };
+        let text = settings.to_json_string();
+        assert!(text.contains("\"volume\": 0.3\n") || text.contains("\"volume\": 0.3,"), "{text}");
+        assert!(text.contains("\"dynamics\": 0.7\n") || text.contains("\"dynamics\": 0.7,"), "{text}");
+    }
+
+    #[test]
+    fn full_1_0_0_file_becomes_the_diff_after_one_change_is_saved() {
+        // 全部入りのファイルを読み、オン／オフだけ変えて書き出すと、変えた項目だけが残る。
+        let loaded = Settings::from_json_str(FULL_1_0_0_JSON).unwrap();
+        assert_eq!(loaded, Settings::default());
+        let changed = loaded.merged(&json!({ "enabled": false })).unwrap();
+        assert_eq!(written_value(&changed), json!({ "version": SETTINGS_VERSION, "enabled": false }));
+
+        // 割り当てを1つ変えたときは、その組の空でない方だけが残る。
+        let changed = loaded.merged(&json!({ "play": { "keys": { "KeyJ": "kick" } } })).unwrap();
+        assert_eq!(
+            written_value(&changed),
+            json!({ "version": SETTINGS_VERSION, "play": { "keys": { "KeyJ": "kick" } } })
+        );
+    }
+
+    #[test]
+    fn first_sound_done_is_written_only_once_it_is_true() {
+        assert!(written_value(&Settings::default()).get("first_sound_done").is_none());
+        let done = Settings { first_sound_done: true, ..Settings::default() };
+        let written = written_value(&done);
+        assert_eq!(written["first_sound_done"], json!(true));
+        assert!(Settings::from_value(&written).unwrap().first_sound_done);
+    }
+
+    #[test]
+    fn screen_form_keeps_every_field_even_when_everything_is_default() {
+        // 画面へ渡す形（Serialize）は、ファイルと違い既定の値も全部入れる。
+        let screen = serde_json::to_value(Settings::default()).unwrap();
+        let mut top: Vec<&str> = screen.as_object().unwrap().keys().map(String::as_str).collect();
         top.sort_unstable();
         assert_eq!(
             top,
@@ -341,6 +437,32 @@ mod tests {
                 "first_sound_done",
                 "keyboard_layout",
                 "kit",
+                "language",
+                "play",
+                "typing",
+                "version",
+                "volume"
+            ]
+        );
+        for section in ["typing", "play"] {
+            assert_eq!(screen[section], json!({ "groups": {}, "keys": {} }), "{section}");
+        }
+    }
+
+    #[test]
+    fn written_file_has_only_the_agreed_fields() {
+        // 押されたキーの履歴にあたる項目が紛れ込んだら落とす。既定から変えた見本で確かめる
+        // （キットは 808 しか無く見本も既定と同じなので、kit は書かれない）。
+        let written = written_value(&sample_expected());
+        let mut top: Vec<&str> = written.as_object().unwrap().keys().map(String::as_str).collect();
+        top.sort_unstable();
+        assert_eq!(
+            top,
+            [
+                "dynamics",
+                "enabled",
+                "first_sound_done",
+                "keyboard_layout",
                 "language",
                 "play",
                 "typing",
