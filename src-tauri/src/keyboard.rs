@@ -527,6 +527,7 @@ mod dispatch_tests {
     use crate::key_tracker::{KeyEvent, KeyTracker};
     use crate::settings_store::{SettingsStore, SETTINGS_FILE_NAME};
     use crate::state::{AppState, AudioInitStatus};
+    use crate::voices::{PlayRequest, VoicePool};
 
     const SR: u32 = 48_000;
 
@@ -561,7 +562,7 @@ mod dispatch_tests {
                     crate::settings::Sound::ALL
                         .iter()
                         .find(|sound| kit.index_of(sound.name()) == Some(usize::from(request.sound)))
-                        .expect("鳴った音はキットの8音のどれか")
+                        .expect("鳴った音はキットの音のどれか")
                         .name()
                 })
                 .collect()
@@ -569,6 +570,14 @@ mod dispatch_tests {
 
         fn tap_named(&mut self, name: &str) -> Vec<&'static str> {
             self.tap(KeyPosition::from_code_name(name).expect("キー名"))
+        }
+
+        /// 押して離す。積まれた発音の要求を、音の名前に直さずそのまま返す（ボイスに渡して確かめる用）。
+        fn tap_requests(&mut self, name: &str) -> Vec<PlayRequest> {
+            let position = KeyPosition::from_code_name(name).expect("キー名");
+            dispatch(&mut self.tracker, KeyEvent::Down { position, autorepeat: false }, &self.engine, &self.state);
+            dispatch(&mut self.tracker, KeyEvent::Up { position }, &self.engine, &self.state);
+            self.engine.drain_requests_for_test()
         }
     }
 
@@ -610,6 +619,49 @@ mod dispatch_tests {
         for (key, sound) in cases {
             assert_eq!(rig.tap_named(key), [sound], "{key}");
         }
+    }
+
+    // 余韻の長いクラッシュを文字キーに割り当てて1秒に10回の速さで5秒打っても、
+    // その間に押したスペースのキックが毎回鳴ること（同時発音の16音を使い切らない）。
+    // クラッシュの止め合いの組を外すと、2.6秒の余韻が重なって16音が埋まり、途中からキックが鳴らなくなる。
+    #[test]
+    fn fast_crash_on_letters_never_keeps_the_space_kick_from_sounding() {
+        let mut rig = Rig::new(None);
+        rig.store.update(&json!({"typing": {"groups": {"letters": "crash"}}})).unwrap();
+        let kit = build_free_kit(SR);
+        let (crash, kick) = (kit.index_of("crash").unwrap(), kit.index_of("kick").unwrap());
+        // 音声の側と同じく、止め合いは5msのフェードで消す。
+        let fade = (SR as f32 * 0.005).round() as u32;
+        let step_samples = SR as usize / 100;
+        let mut pool = VoicePool::new();
+        let (mut crashes, mut kicks_requested, mut kicks_started) = (0, 0, 0);
+
+        // 5秒を10ms刻みで進める。文字キーは100msごと、スペースは500msごと（文字キーの50ms後）。
+        for step in 0..500 {
+            if step % 10 == 0 {
+                for request in rig.tap_requests("KeyA") {
+                    assert_eq!(usize::from(request.sound), crash, "文字キーでクラッシュが鳴る");
+                    pool.start(&kit, request, fade);
+                    crashes += 1;
+                }
+            }
+            if step % 50 == 5 {
+                for request in rig.tap_requests("Space") {
+                    assert_eq!(usize::from(request.sound), kick);
+                    kicks_requested += 1;
+                    if pool.start(&kit, request, fade) {
+                        kicks_started += 1;
+                    }
+                }
+            }
+            for _ in 0..step_samples {
+                pool.mix_next_sample(&kit);
+            }
+        }
+
+        assert_eq!(crashes, 50, "1秒に10回×5秒");
+        assert_eq!(kicks_requested, 10);
+        assert_eq!(kicks_started, kicks_requested, "鳴らなかったキックがある");
     }
 
     #[test]

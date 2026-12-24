@@ -7,7 +7,7 @@ Type a letter and you hear a hi-hat, press Space for a kick, Enter for a snare. 
 the notification area (Windows) and keeps running when you close its window.
 
 - Version 1.0.0. Built with Tauri 2 and Rust.
-- The sounds are synthesized 808-style drums built into the app (8 sounds). There are no extra sound packs.
+- The sounds are synthesized 808-style drums built into the app (10 sounds). There are no extra sound packs.
 - It never connects to the network, and it never stores or records what you type. See [Privacy](#privacy).
 
 ## What it does
@@ -251,7 +251,7 @@ Drumclack は、キーを押すたびにドラムの音が鳴る、Mac と Windo
 常駐し、窓を閉じても動き続けます。
 
 - バージョン 1.0.0。Tauri 2 ＋ Rust で作っています。
-- 音は、アプリに内蔵した合成の808風ドラム（8音）です。音源パックはありません。
+- 音は、アプリに内蔵した合成の808風ドラム（10音）です。音源パックはありません。
 - 通信はしません。打った内容を保存も記録もしません。詳しくは「プライバシー」を見てください。
 
 ## できること

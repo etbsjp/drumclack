@@ -9,7 +9,7 @@
 // - キーの位置は、音を選ぶことにだけ使う。保存するのは `code` 名と音の名前だけ。
 
 (function () {
-  const SOUNDS = ["kick", "snare", "hat_closed", "hat_open", "clap", "rim", "tom_low", "tom_high"];
+  const SOUNDS = ["kick", "snare", "hat_closed", "hat_open", "clap", "rim", "tom_low", "tom_high", "crash", "ride"];
   const GROUPS = [
     "letters",
     "space",
@@ -34,6 +34,8 @@
     rim: "sound.rim",
     tom_low: "sound.tomLow",
     tom_high: "sound.tomHigh",
+    crash: "sound.crash",
+    ride: "sound.ride",
     none: "sound.none",
   };
   const SOUND_ABBR = {
@@ -45,6 +47,8 @@
     rim: "sound.rim.abbr",
     tom_low: "sound.tomLow.abbr",
     tom_high: "sound.tomHigh.abbr",
+    crash: "sound.crash.abbr",
+    ride: "sound.ride.abbr",
     none: "sound.none.abbr",
   };
   const GROUP_NAME = {

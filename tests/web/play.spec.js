@@ -275,6 +275,20 @@ test.describe("発音の通知", () => {
     }
   });
 
+  test("パッドの無い音（クラッシュ・ライド）を演奏用のキーに割り当て、その音の通知が届いても、パッドは増えず光らない", async ({ page }) => {
+    await openPlay(page, { play: { groups: {}, keys: { ...TEST_LAYOUT, KeyG: "crash", KeyH: "ride" } } });
+
+    for (const value of ["crash", "ride"]) {
+      await emitFromRust(page, "drum-played", value);
+    }
+
+    // パッドは8個のまま。スクリプトの例外が出ていないことは、検査の土台（helpers.js）が見張る。
+    await expect(id(page, "pads").locator(".pad")).toHaveCount(SOUNDS.length);
+    for (const sound of SOUNDS) {
+      await expect(id(page, `pad-${sound}`)).toHaveAttribute("data-lit", "false");
+    }
+  });
+
   test("演奏の区画を開いていないときに届いた通知では光らない", async ({ page }) => {
     await openPlay(page);
     await id(page, "tab-settings").click();

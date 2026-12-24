@@ -519,6 +519,8 @@ select {
   --snd-rim: #a6d0f2;
   --snd-tom-low: #c5b4f0;
   --snd-tom-high: #f2b3da;
+  --snd-crash: #dccfb4;
+  --snd-ride: #bfcad6;
   --snd-none: #e6e6e6;
 }
 
@@ -532,6 +534,8 @@ select {
     --snd-rim: #234f7a;
     --snd-tom-low: #4c3a82;
     --snd-tom-high: #7a2f62;
+    --snd-crash: #5a5040;
+    --snd-ride: #3a4654;
     --snd-none: #2b2c30;
   }
 }
@@ -545,6 +549,8 @@ select {
   --snd-rim: #234f7a;
   --snd-tom-low: #4c3a82;
   --snd-tom-high: #7a2f62;
+  --snd-crash: #5a5040;
+  --snd-ride: #3a4654;
   --snd-none: #2b2c30;
 }
 
@@ -571,6 +577,12 @@ select {
 }
 [data-sound="tom_high"] {
   --snd: var(--snd-tom-high);
+}
+[data-sound="crash"] {
+  --snd: var(--snd-crash);
+}
+[data-sound="ride"] {
+  --snd: var(--snd-ride);
 }
 [data-sound="none"] {
   --snd: var(--snd-none);

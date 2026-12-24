@@ -399,11 +399,12 @@ mod tests {
         for (name, sound) in cases {
             assert_eq!(table.sound_for(pos(name)), sound, "{name}");
         }
-        // 8音と「無音」がすべて使われている（既定で8音が鳴る）。
+        // 既存の8音と「無音」がすべて使われ、crash と ride は使われない（選んだときだけ鳴る）。
         let used: std::collections::HashSet<Sound> =
             KeyPosition::ALL.iter().map(|&p| table.sound_for(p)).collect();
         for sound in Sound::ALL {
-            assert!(used.contains(sound), "{}", sound.name());
+            let expected = !matches!(sound, Sound::Crash | Sound::Ride);
+            assert_eq!(used.contains(sound), expected, "{}", sound.name());
         }
     }
 
