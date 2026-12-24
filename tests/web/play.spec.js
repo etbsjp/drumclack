@@ -95,6 +95,29 @@ test.describe("パッド", () => {
     expect(await keys("tom_low")).toEqual([";"]);
   });
 
+  for (const language of ["ja", "en"]) {
+    test(`900×600 で、どのパッドも音の名前が1行に収まり、はみ出さない（${language}）`, async ({ page }) => {
+      await openPlay(page, { language });
+
+      const problems = await page.locator('[data-testid="pads"] .pad').evaluateAll((pads) =>
+        pads.flatMap((pad) => {
+          // 文字そのものの位置を測る（要素の枠は、文字が折り返しても広がらないため）。
+          const range = document.createRange();
+          range.selectNodeContents(pad.querySelector(".pad-name"));
+          const lines = new Set(Array.from(range.getClientRects()).map((rect) => Math.round(rect.top))).size;
+          const text = range.getBoundingClientRect();
+          const style = getComputedStyle(pad);
+          const box = pad.getBoundingClientRect();
+          const left = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+          const right = box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+          const outside = text.left < left - 0.5 || text.right > right + 0.5;
+          return lines !== 1 || outside ? [`${pad.dataset.testid}: ${lines}行 幅${text.width}/${right - left}`] : [];
+        }),
+      );
+      expect(problems).toEqual([]);
+    });
+  }
+
   test("割り当てを変えると、パッドのキーも変わる（多いときは「ほか N 個」にまとめる）", async ({ page }) => {
     await openPlay(page, { play: { groups: { letters: "kick", space: "kick" }, keys: { KeyJ: "snare" } } });
 

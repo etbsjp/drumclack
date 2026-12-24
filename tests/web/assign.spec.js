@@ -556,6 +556,45 @@ test.describe("窓の大きさ", () => {
     }
   }
 
+  for (const language of ["ja", "en"]) {
+    test(`900×600 で、どの音を選んでも選択欄と選択肢の文字が切れない（${language}）`, async ({ page }) => {
+      await openAssign(page, { language });
+
+      // 選択欄は、中の文字が切れても scrollWidth に出ない。同じ見た目で幅を成り行きにした複製を作り、必要な幅を測る。
+      const clipped = await id(page, "assign-groups")
+        .locator("select")
+        .evaluateAll((selects) =>
+          selects.flatMap((select) =>
+            Array.from(select.options).flatMap((option) => {
+              const probe = select.cloneNode(false);
+              probe.style.width = "max-content";
+              probe.style.maxWidth = "none";
+              probe.style.justifySelf = "start";
+              probe.append(new Option(option.text));
+              select.after(probe);
+              const needed = probe.getBoundingClientRect().width;
+              probe.remove();
+              const actual = select.getBoundingClientRect().width;
+              return needed > actual ? [`${select.dataset.group}: ${option.text} ${needed}>${actual}`] : [];
+            }),
+          ),
+        );
+      expect(clipped).toEqual([]);
+
+      // キーをクリックして出る選択肢も、1行のまま収まる。
+      await key(page, "KeyA").click();
+      const menuProblems = await id(page, "key-menu")
+        .locator("[data-choice]")
+        .evaluateAll((items) => {
+          const base = Math.min(...items.map((item) => item.offsetHeight));
+          return items
+            .filter((item) => item.scrollWidth > item.clientWidth || item.offsetHeight > base + 2)
+            .map((item) => item.textContent);
+        });
+      expect(menuProblems).toEqual([]);
+    });
+  }
+
   test("幅が足りないときは、キーボードの絵だけが横にスクロールする", async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 600 });
     await openAssign(page);

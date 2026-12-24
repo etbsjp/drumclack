@@ -189,7 +189,7 @@ Typing assignments (used whenever you type in any app):
 | Letters | A to Z | Closed hi-hat |
 | Space | Space | Kick |
 | Enter | Enter, numpad Enter | Snare |
-| Delete | Backspace, Delete | Rimshot |
+| Delete | Backspace, Delete | Cross-stick |
 | Symbols | Punctuation, brackets, numpad `+ - * / .` (and `=` `,`), JIS `¥` `ろ` | Open hi-hat |
 | Even digits | 0 2 4 6 8 (top row and numpad) | High tom |
 | Odd digits | 1 3 5 7 9 (top row and numpad) | Low tom |
@@ -203,7 +203,7 @@ Play assignments (used only while the Play screen is open and the Drumclack wind
 |---|---|
 | A | Kick |
 | S | Snare |
-| D | Rimshot |
+| D | Cross-stick |
 | F | Clap |
 | J | Closed hi-hat |
 | K | Open hi-hat |
@@ -418,7 +418,7 @@ Drumclack の窓は、Microsoft の WebView2 ランタイムで表示します�
 | 文字（`letters`） | A〜Z | 閉じハイハット（`hat_closed`） |
 | スペース（`space`） | スペース | キック（`kick`） |
 | Enter（`enter`） | Enter、テンキーの Enter | スネア（`snare`） |
-| 削除（`delete`） | Backspace、Delete | リム（`rim`） |
+| 削除（`delete`） | Backspace、Delete | クローズドリムショット（`rim`） |
 | 記号（`symbols`） | 句読点・括弧などの記号、テンキーの `+ - * / .`（と `=` `,`）、JIS の `¥` `ろ` | 開きハイハット（`hat_open`） |
 | 偶数の数字（`digits_even`） | 0 2 4 6 8（上段とテンキー） | 高タム（`tom_high`） |
 | 奇数の数字（`digits_odd`） | 1 3 5 7 9（上段とテンキー） | 低タム（`tom_low`） |
@@ -432,7 +432,7 @@ Drumclack の窓は、Microsoft の WebView2 ランタイムで表示します�
 |---|---|
 | A | キック |
 | S | スネア |
-| D | リム |
+| D | クローズドリムショット |
 | F | クラップ |
 | J | 閉じハイハット |
 | K | 開きハイハット |
@@ -558,8 +558,8 @@ CI（`.github/workflows/build.yml`）は、生成されたインストーラの�
 
 既定の割り当て（タイピング用の10グループと演奏用）は、上の「既定の割り当て」の表のとおりです。
 
-演奏用（`play`）の既定は、ホームポジション周辺（`A S D F` ＝ キック／スネア／リム／クラップ、`J K L ;` ＝ 閉じハイハット／
-開きハイハット／高タム／低タム、スペース ＝ キック）だけが鳴り、ほかは無音です（配置は仮の値）。
+演奏用（`play`）の既定は、ホームポジション周辺（`A S D F` ＝ キック／スネア／クローズドリムショット／クラップ、
+`J K L ;` ＝ 閉じハイハット／開きハイハット／高タム／低タム、スペース ＝ キック）だけが鳴り、ほかは無音です（配置は仮の値）。
 演奏用が使われるのは、「演奏の区画が開いていて、かつ Drumclack の窓が最前面」の間だけです（それ以外はタイピング用。
 `src-tauri/src/play_mode.rs`）。画面が `set_play_view_open` で区画の開閉を知らせ、窓のフォーカスの変化は Rust が受けます。
 演奏用で鳴らしたときだけ、Rust から画面へ「鳴った音の名前」（`drum-played`）を送り、パッドを光らせます

@@ -15,8 +15,9 @@
 //! | `duration_sec` / `fade_out_sec` | 鳴る長さ / 末尾のフェード。フェード開始時点で十分小さく、かつ最低音の1.5周期以上の長さが要る（テストが見張る） |
 //! | `tone.start_hz` `tone.end_hz` `tone.pitch_decay_sec` | 太鼓の音程と、叩いた瞬間の音程の落ち方 |
 //! | `tone.decay_sec` / `tone.level` | 音程成分の伸び / 他の成分との混ざり具合 |
+//! | `resonances` の `hz` `decay_sec` `level` | リムの胴の響き（「コッ」）。成分ごとの高さ・伸び・混ざり具合。高い成分ほど `decay_sec` を短くすると木らしく乾く |
 //! | `metal.*` | ハイハットの金属感（6つの矩形波）。`hp_hz` を上げるほど細く高く聞こえる |
-//! | `noise.level` / `noise.decay_sec` | ザーッという成分の量と伸び |
+//! | `noise.level` / `noise.decay_sec` | ザーッという成分の量と伸び。リムでは叩いた瞬間の「カチッ」（ごく短くする） |
 //! | `noise.hp_hz` / `noise.lp_hz` | ノイズの低域・高域を削る位置（音の明るさ・太さ） |
 //! | `noise.bursts` `burst_gap_sec` `burst_decay_sec` | クラップの「パパパッ」と重なる回数・間隔・各回の短さ |
 //! | `PITCH_SPREAD` / `DECAY_SPREAD` | 変種の高さ（±1.5%）と減衰（±5%）の振れ幅 |
@@ -56,9 +57,13 @@ pub struct Tone {
     pub pitch_decay_sec: f32,
     pub decay_sec: f32,
     pub level: f32,
-    /// 同じ減衰で重ねる高い倍音（リム用）。`partial_level` が 0 なら使わない。
-    pub partial_hz: f32,
-    pub partial_level: f32,
+}
+
+/// 胴の響きの1成分（音程の動かないサイン波）。[`Tone`] と違い、成分ごとに別の減衰を持つ。
+pub struct Resonance {
+    pub hz: f32,
+    pub decay_sec: f32,
+    pub level: f32,
 }
 
 /// 金属的な成分（808のハイハットと同じ6つの矩形波の和）。`level` が 0 なら使わない。
@@ -94,12 +99,13 @@ pub struct DrumSpec {
     /// 末尾のフェードアウト（余弦）。フェード開始時点でほぼ無音で、かつ最低音の1周期より十分長いこと。
     pub fade_out_sec: f32,
     pub tone: Tone,
+    /// 胴の響き。使わない音は空。
+    pub resonances: &'static [Resonance],
     pub metal: Metal,
     pub noise: Noise,
 }
 
-const NO_TONE: Tone =
-    Tone { start_hz: 0.0, end_hz: 0.0, pitch_decay_sec: 1.0, decay_sec: 1.0, level: 0.0, partial_hz: 0.0, partial_level: 0.0 };
+const NO_TONE: Tone = Tone { start_hz: 0.0, end_hz: 0.0, pitch_decay_sec: 1.0, decay_sec: 1.0, level: 0.0 };
 const NO_METAL: Metal = Metal { level: 0.0, decay_sec: 1.0, hp_hz: 0.0 };
 const NO_NOISE: Noise =
     Noise { level: 0.0, decay_sec: 1.0, hp_hz: 0.0, lp_hz: 0.0, bursts: 1, burst_gap_sec: 0.0, burst_decay_sec: 1.0 };
@@ -119,7 +125,8 @@ pub const DRUM_SPECS: [DrumSpec; 7] = [
         peak: 0.8,
         duration_sec: 0.4,
         fade_out_sec: 0.04,
-        tone: Tone { start_hz: 220.0, end_hz: 180.0, pitch_decay_sec: 0.02, decay_sec: 0.07, level: 0.6, ..NO_TONE },
+        tone: Tone { start_hz: 220.0, end_hz: 180.0, pitch_decay_sec: 0.02, decay_sec: 0.07, level: 0.6 },
+        resonances: &[],
         metal: NO_METAL,
         noise: Noise { level: 1.0, decay_sec: 0.11, hp_hz: 1200.0, lp_hz: 9000.0, ..NO_NOISE },
     },
@@ -130,6 +137,7 @@ pub const DRUM_SPECS: [DrumSpec; 7] = [
         duration_sec: 0.16,
         fade_out_sec: 0.025,
         tone: NO_TONE,
+        resonances: &[],
         metal: Metal { level: 1.0, decay_sec: 0.03, hp_hz: 6000.0 },
         noise: Noise { level: 0.5, decay_sec: 0.03, hp_hz: 7000.0, ..NO_NOISE },
     },
@@ -140,6 +148,7 @@ pub const DRUM_SPECS: [DrumSpec; 7] = [
         duration_sec: 0.8,
         fade_out_sec: 0.06,
         tone: NO_TONE,
+        resonances: &[],
         metal: Metal { level: 1.0, decay_sec: 0.16, hp_hz: 6000.0 },
         noise: Noise { level: 0.5, decay_sec: 0.16, hp_hz: 7000.0, ..NO_NOISE },
     },
@@ -150,6 +159,7 @@ pub const DRUM_SPECS: [DrumSpec; 7] = [
         duration_sec: 0.5,
         fade_out_sec: 0.05,
         tone: NO_TONE,
+        resonances: &[],
         metal: NO_METAL,
         noise: Noise {
             level: 1.0,
@@ -164,20 +174,20 @@ pub const DRUM_SPECS: [DrumSpec; 7] = [
     DrumSpec {
         name: "rim",
         choke_group: None,
-        peak: 0.6,
+        peak: 0.7,
         duration_sec: 0.15,
         fade_out_sec: 0.02,
-        tone: Tone {
-            start_hz: 480.0,
-            end_hz: 480.0,
-            pitch_decay_sec: 1.0,
-            decay_sec: 0.012,
-            level: 1.0,
-            partial_hz: 1750.0,
-            partial_level: 0.7,
-        },
+        tone: NO_TONE,
+        // 木の胴の「コッ」。倍音が整数比だと笛や鐘のように聞こえるので、比をずらしてある。
+        resonances: &[
+            Resonance { hz: 410.0, decay_sec: 0.020, level: 0.35 },
+            Resonance { hz: 830.0, decay_sec: 0.014, level: 0.8 },
+            Resonance { hz: 1490.0, decay_sec: 0.008, level: 0.7 },
+            Resonance { hz: 2630.0, decay_sec: 0.004, level: 0.45 },
+        ],
         metal: NO_METAL,
-        noise: Noise { level: 0.15, decay_sec: 0.006, hp_hz: 2000.0, ..NO_NOISE },
+        // 叩いた瞬間の「カチッ」。胴の響きより先に消える短さにする。
+        noise: Noise { level: 1.0, decay_sec: 0.0015, hp_hz: 2500.0, lp_hz: 9000.0, ..NO_NOISE },
     },
     DrumSpec {
         name: "tom_low",
@@ -185,7 +195,8 @@ pub const DRUM_SPECS: [DrumSpec; 7] = [
         peak: 0.8,
         duration_sec: 0.7,
         fade_out_sec: 0.06,
-        tone: Tone { start_hz: 150.0, end_hz: 100.0, pitch_decay_sec: 0.04, decay_sec: 0.2, level: 1.0, ..NO_TONE },
+        tone: Tone { start_hz: 150.0, end_hz: 100.0, pitch_decay_sec: 0.04, decay_sec: 0.2, level: 1.0 },
+        resonances: &[],
         metal: NO_METAL,
         noise: Noise { level: 0.04, decay_sec: 0.01, hp_hz: 800.0, ..NO_NOISE },
     },
@@ -195,7 +206,8 @@ pub const DRUM_SPECS: [DrumSpec; 7] = [
         peak: 0.75,
         duration_sec: 0.55,
         fade_out_sec: 0.05,
-        tone: Tone { start_hz: 260.0, end_hz: 170.0, pitch_decay_sec: 0.035, decay_sec: 0.15, level: 1.0, ..NO_TONE },
+        tone: Tone { start_hz: 260.0, end_hz: 170.0, pitch_decay_sec: 0.035, decay_sec: 0.15, level: 1.0 },
+        resonances: &[],
         metal: NO_METAL,
         noise: Noise { level: 0.04, decay_sec: 0.01, hp_hz: 800.0, ..NO_NOISE },
     },
@@ -208,6 +220,9 @@ impl DrumSpec {
         let mut lowest = f32::MAX;
         if self.tone.level > 0.0 {
             lowest = lowest.min(self.tone.start_hz.min(self.tone.end_hz));
+        }
+        for r in self.resonances {
+            lowest = lowest.min(r.hz);
         }
         if self.metal.level > 0.0 {
             lowest = lowest.min(METAL_FREQS_HZ[0]);
@@ -279,7 +294,7 @@ fn synthesize_with(spec: &DrumSpec, sample_rate: u32, seed: u32, pitch: f32, dec
     let mut rng = Rng::new(seed);
 
     let (tone, metal, noise) = (&spec.tone, &spec.metal, &spec.noise);
-    let (mut tone_phase, mut partial_phase) = (0.0_f32, 0.0_f32);
+    let mut tone_phase = 0.0_f32;
     let mut metal_phase = [0.0_f32; 6];
     let metal_a = lp_coef(metal.hp_hz.max(1.0), sample_rate);
     let (mut metal_lp1, mut metal_lp2) = (0.0_f32, 0.0_f32);
@@ -297,10 +312,11 @@ fn synthesize_with(spec: &DrumSpec, sample_rate: u32, seed: u32, pitch: f32, dec
             tone_phase += freq * dt;
             let env = (-t / (tone.decay_sec * decay)).exp();
             x += tone.level * env * (std::f32::consts::TAU * tone_phase).sin();
-            if tone.partial_level > 0.0 {
-                partial_phase += tone.partial_hz * pitch * dt;
-                x += tone.partial_level * env * (std::f32::consts::TAU * partial_phase).sin();
-            }
+        }
+
+        for r in spec.resonances {
+            let env = (-t / (r.decay_sec * decay)).exp();
+            x += r.level * env * (std::f32::consts::TAU * r.hz * pitch * t).sin();
         }
 
         if metal.level > 0.0 {
@@ -629,6 +645,44 @@ mod tests {
                         diff / level
                     );
                 }
+            }
+        }
+    }
+
+    /// 区間 `from_ms`〜`to_ms` のエネルギーのうち、2kHz より高い成分が占める割合。
+    fn high_band_share(samples: &[f32], sample_rate: u32, from_ms: usize, to_ms: usize) -> f32 {
+        let a = lp_coef(2000.0, sample_rate);
+        let (mut lp1, mut lp2) = (0.0_f32, 0.0_f32);
+        let (from, to) = (from_ms * sample_rate as usize / 1000, to_ms * sample_rate as usize / 1000);
+        let (mut high, mut all) = (0.0_f32, 0.0_f32);
+        for (i, &x) in samples[..to].iter().enumerate() {
+            // ハイパスを2段かけて、胴の低い響きを除く。
+            lp1 += a * (x - lp1);
+            let y = x - lp1;
+            lp2 += a * (y - lp2);
+            let z = y - lp2;
+            if i >= from {
+                high += z * z;
+                all += x * x;
+            }
+        }
+        high / all
+    }
+
+    // リムは、叩いた瞬間の「カチッ」（高い成分）が先に消え、胴の「コッ」（低い成分）が残ること。
+    // すべての成分を同じ速さで消すと、高い成分の割合が時間で変わらず落ちる。
+    #[test]
+    fn rim_click_fades_before_the_body() {
+        for sample_rate in [44_100, 48_000] {
+            let rim = all_rendered(sample_rate).into_iter().find(|r| r.name == "rim").expect("rim がある");
+            for (v, s) in rim.variants.iter().enumerate() {
+                let head = high_band_share(s, sample_rate, 0, 2);
+                let later = high_band_share(s, sample_rate, 10, 20);
+                println!("[計測] rim 変種{v} @{sample_rate}Hz 高域の割合 出だし {head:.3} / 10〜20ms {later:.3}");
+                assert!(
+                    head >= 3.0 * later,
+                    "rim 変種{v} @{sample_rate}Hz: 高い成分が先に消えていない（出だし {head:.3} / 10〜20ms {later:.3}）"
+                );
             }
         }
     }

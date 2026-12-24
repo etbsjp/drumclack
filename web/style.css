@@ -849,19 +849,21 @@ select {
 
 .group-row {
   display: grid;
-  grid-template-columns: 2.6em minmax(0, 1fr) 11.5em;
+  grid-template-columns: 2.6em minmax(0, 1fr) 16.4em; /* 最も長い「クローズドリムショット（既定）」が切れない幅 */
   align-items: center;
   gap: 8px;
 }
 
 .group-label {
-  font-size: 13px;
+  font-size: 12px; /* 数字のグループ名が、最小の窓で1行に収まる大きさ（折り返すと行の高さが変わる） */
+  line-break: strict;
   line-height: 1.35;
 }
 
 .group-select {
   width: 100%;
   min-width: 0;
+  padding-inline: 4px;
   font-size: 13px;
 }
 
@@ -964,7 +966,7 @@ select {
   gap: 8px;
   width: 100%;
   min-height: 120px;
-  padding: 12px;
+  padding: 12px 8px;
   border: 2px solid var(--border);
   border-radius: 8px;
   background: var(--snd);
@@ -983,7 +985,7 @@ select {
 }
 
 .pad-name {
-  font-size: 1.1rem;
+  font-size: 1rem; /* 最も長い「クローズドリムショット」が、最小の窓で1行に収まる大きさ */
   font-weight: 700;
 }
 
