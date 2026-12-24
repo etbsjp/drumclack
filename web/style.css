@@ -963,7 +963,7 @@ select {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 4px; /* 名前とキーの間隔が、長い名前の左右の余白より広く見えないようにする */
   width: 100%;
   min-height: 120px;
   padding: 12px 8px;
