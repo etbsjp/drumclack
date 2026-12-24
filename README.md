@@ -661,9 +661,12 @@ npx playwright test
 - macOS: `~/Library/Application Support/jp.etbs.drumclack/settings.json`
 - Windows: `%APPDATA%\jp.etbs.drumclack\settings.json`
 
-入るのは `version` `kit` `enabled` `volume`（0〜1）`dynamics`（0〜1）`language` `keyboard_layout`
-`first_sound_done` と、タイピング用（`typing`）・演奏用（`play`）それぞれの割り当ての上書き（`groups` `keys`）だけです。
-押されたキーの履歴は入りません。書き込みは別名のファイルへ書いてから置き換えます。
+ファイルに書くのは、既定から変えた分だけです。`version` は常に書き、`kit` `enabled` `volume`（0〜1）`dynamics`（0〜1）
+`language` `keyboard_layout` `first_sound_done` は既定と違うときだけ、タイピング用（`typing`）・演奏用（`play`）それぞれの
+割り当ての上書き（`groups` `keys`）は空でないときだけ書きます（既定のままなら `version` だけのファイルになります）。
+無い項目は読むときに既定として扱うので、後の版で既定が変わると、保存済みの設定にもその既定が届きます。
+既定と同じ値まで全部書かれた古いファイルも、次に保存したときに差分だけの形になります。
+画面（`get_settings` `update_settings` の戻り値）には、既定の値も含めた全項目を渡します。押されたキーの履歴は入りません。書き込みは別名のファイルへ書いてから置き換えます。
 壊れたファイル（JSON として読めない等）は `settings.broken.json` へ退避して既定で起動します（前の退避があれば
 `settings.broken.json.1` へ寄せます。世代は1つ）。退避できないとき、権限などで読めないだけのときは、元のファイルを
 守るためその起動中は保存しません。このアプリより新しい版（`version` が 1 より大きい）のファイルは、初回の保存前に

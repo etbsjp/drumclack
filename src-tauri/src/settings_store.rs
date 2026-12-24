@@ -340,15 +340,42 @@ mod tests {
     }
 
     #[test]
-    fn untouched_settings_are_saved_with_empty_groups_and_keys() {
+    fn untouched_settings_are_saved_as_version_only() {
         let dir = TempDir::new();
         save(dir.path(), &Settings::default()).unwrap();
 
         let text = fs::read_to_string(dir.path().join(SETTINGS_FILE_NAME)).unwrap();
         let written: Value = serde_json::from_str(&text).unwrap();
-        for section in ["typing", "play"] {
-            assert_eq!(written[section]["groups"], json!({}));
-            assert_eq!(written[section]["keys"], json!({}));
+        assert_eq!(written, json!({ "version": SETTINGS_VERSION }));
+        assert_eq!(load(dir.path()).settings, Settings::default(), "読み直すと既定");
+    }
+
+    #[test]
+    fn full_1_0_0_file_is_rewritten_as_the_diff_and_the_screen_still_gets_every_field() {
+        // 1.0.0 で保存した全部入りのファイルを読み、音量だけ変えて保存する。
+        let dir = TempDir::new();
+        let full = json!({
+            "version": 1, "kit": "808", "enabled": true, "volume": 0.8, "dynamics": 0.6,
+            "language": "auto", "keyboard_layout": "auto", "first_sound_done": false,
+            "typing": {"groups": {}, "keys": {}}, "play": {"groups": {}, "keys": {}}
+        });
+        fs::write(dir.path().join(SETTINGS_FILE_NAME), full.to_string()).unwrap();
+        let store = SettingsStore::open(Some(dir.path().to_path_buf()), None);
+        let snapshot = store.update(&json!({ "volume": 0.3 })).unwrap();
+
+        // ファイルには version と変えた音量だけが残る。
+        let text = fs::read_to_string(dir.path().join(SETTINGS_FILE_NAME)).unwrap();
+        let written: Value = serde_json::from_str(&text).unwrap();
+        let mut names: Vec<&str> = written.as_object().unwrap().keys().map(String::as_str).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["version", "volume"]);
+        assert_eq!(load(dir.path()).settings, snapshot.settings, "読み直すと同じ設定");
+
+        // 画面へ返す形は全項目のまま。
+        let screen = serde_json::to_value(&snapshot).unwrap();
+        let screen_settings = screen["settings"].as_object().unwrap();
+        for name in full.as_object().unwrap().keys() {
+            assert!(screen_settings.contains_key(name), "画面へ返す設定に {name} がある");
         }
     }
 
