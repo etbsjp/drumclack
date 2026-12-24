@@ -28,6 +28,18 @@ async function pickSound(page, code, choice) {
   await id(page, `choice-${choice}`).click();
 }
 
+/** 開いている選択肢のうち、2行に折れたか、文字が切れた項目の文字を返す。 */
+function brokenChoices(page) {
+  return id(page, "key-menu")
+    .locator("[data-choice]")
+    .evaluateAll((items) => {
+      const base = Math.min(...items.map((item) => item.offsetHeight));
+      return items
+        .filter((item) => item.scrollWidth > item.clientWidth || item.offsetHeight > base + 2)
+        .map((item) => item.textContent);
+    });
+}
+
 const withOverrides = {
   typing: { groups: { letters: "snare" }, keys: { KeyJ: "kick", Numpad5: "none" } },
 };
@@ -593,18 +605,41 @@ test.describe("窓の大きさ", () => {
       ]) {
         await key(page, code).click();
         await expect(id(page, "choice-follow")).toHaveAttribute("data-sound", followed);
-        const problems = await id(page, "key-menu")
-          .locator("[data-choice]")
-          .evaluateAll((items) => {
-            const base = Math.min(...items.map((item) => item.offsetHeight));
-            return items
-              .filter((item) => item.scrollWidth > item.clientWidth || item.offsetHeight > base + 2)
-              .map((item) => item.textContent);
-          });
-        menuProblems.push(...problems.map((text) => `${code}: ${text}`));
+        menuProblems.push(...(await brokenChoices(page)).map((text) => `${code}: ${text}`));
         await page.keyboard.press("Escape");
       }
       expect(menuProblems).toEqual([]);
+    });
+  }
+
+  for (const language of ["ja", "en"]) {
+    test(`スクロールバーが幅を取っても、右側のキーの選択肢が2行にならない（${language}）`, async ({
+      playwright,
+      baseURL,
+      viewport,
+      locale,
+    }) => {
+      // Playwright は既定でスクロールバーを隠すので、隠さないブラウザを別に起動する。
+      const browser = await playwright.chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+      try {
+        const page = await browser.newPage({ baseURL, viewport, locale });
+        await openAssign(page, { language });
+
+        // スクロールバーが本当に幅を取っていること（取っていなければ、この検査は意味を持たない）。
+        const barWidth = await page.evaluate(() => window.innerWidth - document.documentElement.clientWidth);
+        expect(barWidth).toBeGreaterThan(0);
+
+        const problems = [];
+        for (const code of ["Delete", "Pause", "NumpadSubtract", "NumpadEnter"]) {
+          await key(page, code).click();
+          await expect(id(page, "choice-follow")).toBeVisible();
+          problems.push(...(await brokenChoices(page)).map((text) => `${code}: ${text}`));
+          await page.keyboard.press("Escape");
+        }
+        expect(problems).toEqual([]);
+      } finally {
+        await browser.close();
+      }
     });
   }
 

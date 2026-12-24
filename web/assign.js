@@ -385,7 +385,7 @@
     menu.style.removeProperty("--menu-left");
     const width = menu.offsetWidth;
     const height = menu.offsetHeight;
-    const left = Math.min(Math.max(margin, rect.left), window.innerWidth - width - margin);
+    const left = Math.min(Math.max(margin, rect.left), document.documentElement.clientWidth - width - margin);
     // 下に出して収まらなければ上へ。それでも収まらなければ、窓に収まる位置へ寄せる（中は縦にスクロール）。
     let top = rect.bottom + 4;
     if (top + height > window.innerHeight - margin) {
