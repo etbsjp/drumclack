@@ -11,6 +11,7 @@
 // - 光る表現は OS の「動きを減らす」に従う（CSS）。1打ごとの読み上げはしない（パッドを aria-live に入れない）。
 
 (function () {
+  // パッドを置く8音。クラッシュ・ライドはパッドを置かない（演奏用のキーに割り当てれば鳴るが、光るパッドは無い）。
   const SOUNDS = ["kick", "snare", "hat_closed", "hat_open", "clap", "rim", "tom_low", "tom_high"];
   /** パッドが光っている長さ。 */
   const LIT_MS = 140;
@@ -143,7 +144,7 @@
     }
   }
 
-  /** Rust から届いた「鳴った音の名前」。知らない名前・区画が閉じているときは無視する。 */
+  /** Rust から届いた「鳴った音の名前」。パッドの無い名前・区画が閉じているときは無視する。 */
   function onSoundPlayed(sound) {
     if (!state.open || typeof sound !== "string") return;
     light(sound);

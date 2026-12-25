@@ -55,7 +55,7 @@ macro_rules! named_enum {
 }
 
 named_enum! {
-    /// 割り当て先。キットの8音と「無音」。
+    /// 割り当て先。キットの10音と「無音」。`crash` と `ride` は最初の割り当てでは使わない。
     Sound {
         Kick => "kick",
         Snare => "snare",
@@ -65,6 +65,8 @@ named_enum! {
         Rim => "rim",
         TomLow => "tom_low",
         TomHigh => "tom_high",
+        Crash => "crash",
+        Ride => "ride",
         None => "none",
     }
 }
@@ -543,7 +545,7 @@ mod tests {
         for sound in Sound::ALL.iter().filter(|sound| **sound != Sound::None) {
             assert!(kit.index_of(sound.name()).is_some(), "{}", sound.name());
         }
-        assert_eq!(Sound::ALL.len(), 9);
+        assert_eq!(Sound::ALL.len(), 11);
         assert_eq!(KeyGroup::ALL.len(), 10);
 
         assert!(key_position::is_known_code_name("KeyA"));

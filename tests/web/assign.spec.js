@@ -66,6 +66,31 @@ test.describe("キーの音を選ぶ", () => {
     await expect(key(page, "KeyA")).toBeFocused();
   });
 
+  test("クラッシュとライドも選べ、選ぶと試聴され、キーに略号と、ほかの音と違う色が付く", async ({ page }) => {
+    await openAssign(page);
+
+    await pickSound(page, "KeyA", "crash");
+    await pickSound(page, "KeyB", "ride");
+
+    expect((await updateCalls(page)).map((call) => call.args)).toEqual([
+      { settings: { typing: { keys: { KeyA: "crash" } } } },
+      { settings: { typing: { keys: { KeyB: "ride" } } } },
+    ]);
+    expect(await previewCalls(page)).toEqual([{ sound: "crash" }, { sound: "ride" }]);
+    await expect(key(page, "KeyA")).toHaveAttribute("data-sound", "crash");
+    await expect(key(page, "KeyA").locator(".key-sound")).toHaveText("クラ");
+    await expect(key(page, "KeyB")).toHaveAttribute("data-sound", "ride");
+    await expect(key(page, "KeyB").locator(".key-sound")).toHaveText("ライ");
+
+    // 既定の割り当てで、ほかの8音と無音が付いているキー。どの2つの音も背景の色が違う。
+    const codes = ["KeyA", "KeyB", "KeyC", "Space", "Enter", "Backspace"];
+    codes.push("Comma", "Digit2", "Digit1", "Tab", "ShiftLeft");
+    const colors = await Promise.all(
+      codes.map((code) => key(page, code).evaluate((node) => getComputedStyle(node).backgroundColor)),
+    );
+    expect(new Set(colors).size).toBe(codes.length);
+  });
+
   test("「無音」を選ぶと更新は送るが、試聴は呼ばない", async ({ page }) => {
     await openAssign(page);
     await pickSound(page, "KeyB", "none");
@@ -107,7 +132,7 @@ test.describe("キーの音を選ぶ", () => {
     expect(await updateCalls(page)).toHaveLength(1);
   });
 
-  test("選択肢は8音＋無音＋グループに従うで、今の選び方に印が付く", async ({ page }) => {
+  test("選択肢は10音＋無音＋グループに従うで、今の選び方に印が付く", async ({ page }) => {
     await openAssign(page, withOverrides);
     await key(page, "KeyJ").click();
     const items = id(page, "key-menu").locator("[data-choice]");
@@ -120,6 +145,8 @@ test.describe("キーの音を選ぶ", () => {
       "rim",
       "tom_low",
       "tom_high",
+      "crash",
+      "ride",
       "none",
       "follow",
     ]);

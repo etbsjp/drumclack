@@ -1,6 +1,6 @@
-//! 無料キット（808風・合成）の8音と、1音4変種の合成。
+//! 無料キット（808風・合成）の10音と、1音4変種の合成。
 //!
-//! キック以外の7音は、この1つのファイルの「音ごとの数値の表」[`DRUM_SPECS`] から
+//! キック以外の9音は、この1つのファイルの「音ごとの数値の表」[`DRUM_SPECS`] から
 //! 合成する。キックの波形だけは `kick.rs` が持つ（既存の合成をそのまま使う）が、
 //! 音量の釣り合い・止め合い・変種の振れ幅はここの定数にまとめている。
 //!
@@ -16,10 +16,13 @@
 //! | `tone.start_hz` `tone.end_hz` `tone.pitch_decay_sec` | 太鼓の音程と、叩いた瞬間の音程の落ち方 |
 //! | `tone.decay_sec` / `tone.level` | 音程成分の伸び / 他の成分との混ざり具合 |
 //! | `resonances` の `hz` `decay_sec` `level` | リムの胴の響き（「コッ」）。成分ごとの高さ・伸び・混ざり具合。高い成分ほど `decay_sec` を短くすると木らしく乾く |
-//! | `metal.*` | ハイハットの金属感（6つの矩形波）。`hp_hz` を上げるほど細く高く聞こえる |
+//! | `metal.*` | ハイハット・シンバルの金属感（6つの矩形波）。`hp_hz` を上げるほど細く高く聞こえる |
+//! | `metal.layers` の `level` `decay_sec` `hp_hz` | 同じ金属の成分に、伸び・明るさの違う層を重ねる。クラッシュの長い余韻、ライドの薄い余韻と叩いた瞬間の「カッ」 |
+//! | crash・ride の `duration_sec` | クラッシュ（仮に2.6秒）・ライド（仮に1.8秒）の長さ。余韻の `decay_sec` と一緒に変える |
+//! | ride の `resonances` | ライドの「チーン」という芯の高さと伸び。成分の比をずらすと鐘っぽさが減る |
 //! | `noise.level` / `noise.decay_sec` | ザーッという成分の量と伸び。リムでは叩いた瞬間の「カチッ」（ごく短くする） |
 //! | `noise.hp_hz` / `noise.lp_hz` | ノイズの低域・高域を削る位置（音の明るさ・太さ） |
-//! | `noise.bursts` `burst_gap_sec` `burst_decay_sec` | クラップの「パパパッ」と重なる回数・間隔・各回の短さ |
+//! | `noise.bursts` `burst_gap_sec` `burst_decay_sec` | クラップの「パパパッ」と重なる回数・間隔・各回の短さ。クラッシュでは間隔0で、叩いた瞬間の山と長い余韻を重ねる |
 //! | `PITCH_SPREAD` / `DECAY_SPREAD` | 変種の高さ（±1.5%）と減衰（±5%）の振れ幅 |
 //! | `VARIANT_PITCH_STEPS` / `VARIANT_DECAY_STEPS` | 4つの変種それぞれが振れ幅のどこに当たるか（-1〜+1） |
 
@@ -33,6 +36,13 @@ pub const VARIANT_COUNT: usize = 4;
 
 /// ハイハット（閉じ・開き）が共有する止め合いの組の番号。
 pub const HAT_CHOKE_GROUP: u8 = 1;
+/// クラッシュだけの止め合いの組。新しいクラッシュが前のクラッシュを止める。
+///
+/// 余韻が長いので、組が無いと文字キーで速く打ったときに同時発音の16音を使い切り、
+/// ほかのキーの音が鳴らなくなる。ハイハット・ライドとは組を分け、互いには止めない。
+pub const CRASH_CHOKE_GROUP: u8 = 2;
+/// ライドだけの止め合いの組。理由はクラッシュと同じ。
+pub const RIDE_CHOKE_GROUP: u8 = 3;
 
 /// 変種の高さの振れ幅（比率）。±1.5%。
 const PITCH_SPREAD: f32 = 0.015;
@@ -66,8 +76,18 @@ pub struct Resonance {
     pub level: f32,
 }
 
-/// 金属的な成分（808のハイハットと同じ6つの矩形波の和）。`level` が 0 なら使わない。
+/// 金属的な成分（808のハイハットと同じ6つの矩形波の和）。`level` が 0 で `layers` も空なら使わない。
 pub struct Metal {
+    pub level: f32,
+    pub decay_sec: f32,
+    /// ハイパスの位置（Hz）。2段かける。
+    pub hp_hz: f32,
+    /// 同じ矩形波の和に、別の減衰・ハイパスで重ねる層。ハイハットは空。
+    pub layers: &'static [MetalLayer],
+}
+
+/// [`Metal`] に重ねる1層。伸びと明るさだけが違う、同じ金属の成分。
+pub struct MetalLayer {
     pub level: f32,
     pub decay_sec: f32,
     /// ハイパスの位置（Hz）。2段かける。
@@ -106,7 +126,7 @@ pub struct DrumSpec {
 }
 
 const NO_TONE: Tone = Tone { start_hz: 0.0, end_hz: 0.0, pitch_decay_sec: 1.0, decay_sec: 1.0, level: 0.0 };
-const NO_METAL: Metal = Metal { level: 0.0, decay_sec: 1.0, hp_hz: 0.0 };
+const NO_METAL: Metal = Metal { level: 0.0, decay_sec: 1.0, hp_hz: 0.0, layers: &[] };
 const NO_NOISE: Noise =
     Noise { level: 0.0, decay_sec: 1.0, hp_hz: 0.0, lp_hz: 0.0, bursts: 1, burst_gap_sec: 0.0, burst_decay_sec: 1.0 };
 
@@ -117,8 +137,10 @@ pub const KICK_PEAK: f32 = kick::PEAK_AMPLITUDE;
 /// 808の6つの矩形波の周波数（Hz）。ハイハットの金属感の元。
 const METAL_FREQS_HZ: [f32; 6] = [205.3, 304.4, 369.6, 522.7, 540.0, 800.0];
 
-/// キック以外の7音の数値表。音の釣り合い（`peak`）は仮値。
-pub const DRUM_SPECS: [DrumSpec; 7] = [
+/// キック以外の9音の数値表。音の釣り合い（`peak`）は仮値。
+///
+/// 新しい音は必ず末尾に足す。変種の乱数の種は表の順番から決まるので、途中に入れると後ろの音の波形が変わる。
+pub const DRUM_SPECS: [DrumSpec; 9] = [
     DrumSpec {
         name: "snare",
         choke_group: None,
@@ -138,7 +160,7 @@ pub const DRUM_SPECS: [DrumSpec; 7] = [
         fade_out_sec: 0.025,
         tone: NO_TONE,
         resonances: &[],
-        metal: Metal { level: 1.0, decay_sec: 0.03, hp_hz: 6000.0 },
+        metal: Metal { level: 1.0, decay_sec: 0.03, hp_hz: 6000.0, layers: &[] },
         noise: Noise { level: 0.5, decay_sec: 0.03, hp_hz: 7000.0, ..NO_NOISE },
     },
     DrumSpec {
@@ -149,7 +171,7 @@ pub const DRUM_SPECS: [DrumSpec; 7] = [
         fade_out_sec: 0.06,
         tone: NO_TONE,
         resonances: &[],
-        metal: Metal { level: 1.0, decay_sec: 0.16, hp_hz: 6000.0 },
+        metal: Metal { level: 1.0, decay_sec: 0.16, hp_hz: 6000.0, layers: &[] },
         noise: Noise { level: 0.5, decay_sec: 0.16, hp_hz: 7000.0, ..NO_NOISE },
     },
     DrumSpec {
@@ -211,6 +233,54 @@ pub const DRUM_SPECS: [DrumSpec; 7] = [
         metal: NO_METAL,
         noise: Noise { level: 0.04, decay_sec: 0.01, hp_hz: 800.0, ..NO_NOISE },
     },
+    DrumSpec {
+        name: "crash",
+        choke_group: Some(CRASH_CHOKE_GROUP),
+        peak: 0.6,
+        duration_sec: 2.6,
+        fade_out_sec: 0.3,
+        tone: NO_TONE,
+        resonances: &[],
+        // 叩いた瞬間の強い「シャッ」（短く消える）に、明るく長い余韻の層を重ねる。
+        metal: Metal {
+            level: 1.5,
+            decay_sec: 0.1,
+            hp_hz: 3500.0,
+            layers: &[MetalLayer { level: 0.6, decay_sec: 0.8, hp_hz: 6000.0 }],
+        },
+        // ノイズも、叩いた瞬間の短い山（`burst_decay_sec`）と長い余韻（`decay_sec`）の2つを重ねる。
+        noise: Noise {
+            level: 0.5,
+            decay_sec: 0.6,
+            hp_hz: 4500.0,
+            lp_hz: 0.0,
+            bursts: 2,
+            burst_gap_sec: 0.0,
+            burst_decay_sec: 0.04,
+        },
+    },
+    DrumSpec {
+        name: "ride",
+        choke_group: Some(RIDE_CHOKE_GROUP),
+        peak: 0.45,
+        duration_sec: 1.8,
+        fade_out_sec: 0.2,
+        tone: NO_TONE,
+        // 「チーン」という高い芯。倍音の比をずらして、鐘や笛に寄りすぎないようにしてある。
+        resonances: &[
+            Resonance { hz: 2960.0, decay_sec: 0.32, level: 0.5 },
+            Resonance { hz: 4180.0, decay_sec: 0.24, level: 0.35 },
+            Resonance { hz: 5710.0, decay_sec: 0.16, level: 0.25 },
+        ],
+        // 薄く長い余韻に、叩いた瞬間の短い「カッ」の層を重ねる。
+        metal: Metal {
+            level: 0.35,
+            decay_sec: 0.5,
+            hp_hz: 7500.0,
+            layers: &[MetalLayer { level: 0.8, decay_sec: 0.02, hp_hz: 3000.0 }],
+        },
+        noise: Noise { level: 0.3, decay_sec: 0.008, hp_hz: 5000.0, ..NO_NOISE },
+    },
 ];
 
 impl DrumSpec {
@@ -224,7 +294,7 @@ impl DrumSpec {
         for r in self.resonances {
             lowest = lowest.min(r.hz);
         }
-        if self.metal.level > 0.0 {
+        if self.metal.level > 0.0 || !self.metal.layers.is_empty() {
             lowest = lowest.min(METAL_FREQS_HZ[0]);
         }
         if self.noise.level > 0.0 {
@@ -298,6 +368,9 @@ fn synthesize_with(spec: &DrumSpec, sample_rate: u32, seed: u32, pitch: f32, dec
     let mut metal_phase = [0.0_f32; 6];
     let metal_a = lp_coef(metal.hp_hz.max(1.0), sample_rate);
     let (mut metal_lp1, mut metal_lp2) = (0.0_f32, 0.0_f32);
+    // 重ねる層ごとの（ハイパスの係数, 1段目の状態, 2段目の状態）。
+    let mut layer_filters: Vec<(f32, f32, f32)> =
+        metal.layers.iter().map(|layer| (lp_coef(layer.hp_hz.max(1.0), sample_rate), 0.0, 0.0)).collect();
     let noise_hp_a = lp_coef(noise.hp_hz.max(1.0), sample_rate);
     let noise_lp_a = lp_coef(noise.lp_hz.max(1.0), sample_rate);
     let (mut noise_hp_state, mut noise_lp_state) = (0.0_f32, 0.0_f32);
@@ -319,18 +392,29 @@ fn synthesize_with(spec: &DrumSpec, sample_rate: u32, seed: u32, pitch: f32, dec
             x += r.level * env * (std::f32::consts::TAU * r.hz * pitch * t).sin();
         }
 
-        if metal.level > 0.0 {
+        if metal.level > 0.0 || !metal.layers.is_empty() {
             let mut sum = 0.0_f32;
             for (phase, hz) in metal_phase.iter_mut().zip(METAL_FREQS_HZ) {
                 *phase = (*phase + hz * pitch * dt).fract();
                 sum += if *phase < 0.5 { 1.0 } else { -1.0 };
             }
-            let mut m = sum / METAL_FREQS_HZ.len() as f32;
+            let raw = sum / METAL_FREQS_HZ.len() as f32;
+            let mut m = raw;
             metal_lp1 += metal_a * (m - metal_lp1);
             m -= metal_lp1;
             metal_lp2 += metal_a * (m - metal_lp2);
             m -= metal_lp2;
             x += metal.level * (-t / (metal.decay_sec * decay)).exp() * m;
+
+            // 重ねる層は、同じ矩形波の和を層ごとのハイパスに通し、層ごとの減衰を掛けて足す。
+            for (layer, (a, lp1, lp2)) in metal.layers.iter().zip(layer_filters.iter_mut()) {
+                let mut y = raw;
+                *lp1 += *a * (y - *lp1);
+                y -= *lp1;
+                *lp2 += *a * (y - *lp2);
+                y -= *lp2;
+                x += layer.level * (-t / (layer.decay_sec * decay)).exp() * y;
+            }
         }
 
         if noise.level > 0.0 {
@@ -369,7 +453,7 @@ fn synthesize_with(spec: &DrumSpec, sample_rate: u32, seed: u32, pitch: f32, dec
     samples
 }
 
-/// 無料キット（808風）。8音×4変種を合成し、止め合いの組を付けて返す。
+/// 無料キット（808風）。10音×4変種を合成し、止め合いの組を付けて返す。
 pub fn build_free_kit(sample_rate: u32) -> Kit {
     let mut kit = Kit::new();
     let kick_variants = (0..VARIANT_COUNT)
@@ -511,12 +595,14 @@ mod tests {
     }
 
     #[test]
-    fn kit_has_the_eight_named_sounds_with_four_variants_each() {
+    fn kit_has_the_ten_named_sounds_with_four_variants_each() {
         let kit = build_free_kit(SR);
-        for name in ["kick", "snare", "hat_closed", "hat_open", "clap", "rim", "tom_low", "tom_high"] {
+        let names = ["kick", "snare", "hat_closed", "hat_open", "clap", "rim", "tom_low", "tom_high", "crash", "ride"];
+        for name in names {
             let index = kit.index_of(name).unwrap_or_else(|| panic!("{name} がキットに無い"));
             assert_eq!(kit.variant_count(index), VARIANT_COUNT, "{name} の変種の数");
         }
+        assert_eq!(kit.sound_count(), names.len());
     }
 
     #[test]
@@ -687,6 +773,37 @@ mod tests {
         }
     }
 
+    // クラッシュは叩いた瞬間が強く、そこから長い余韻が残ること。ライドは薄い余韻が残ること。
+    // 減衰を1つしか持たない音（開きハイハットを伸ばしただけの音など）は、頭の後の落ち方と
+    // 余韻の残り方を両立できず、どちらかで落ちる（開きハイハットの 500〜700ms は 0〜30ms の 3% ほど）。
+    #[test]
+    fn crash_has_a_strong_attack_and_a_long_tail_and_ride_keeps_a_thin_tail() {
+        fn window_rms(samples: &[f32], sample_rate: u32, from_ms: usize, to_ms: usize) -> f32 {
+            rms(&samples[from_ms * sample_rate as usize / 1000..to_ms * sample_rate as usize / 1000])
+        }
+        for sample_rate in [44_100, 48_000] {
+            for r in all_rendered(sample_rate).into_iter().filter(|r| r.name == "crash" || r.name == "ride") {
+                for (v, s) in r.variants.iter().enumerate() {
+                    let head = window_rms(s, sample_rate, 0, 30);
+                    let tag = format!("{} 変種{v} @{sample_rate}Hz", r.name);
+                    if r.name == "crash" {
+                        // 実測は、頭の後 0.46〜0.52、余韻 0.085〜0.105。
+                        let after_attack = window_rms(s, sample_rate, 100, 200) / head;
+                        let tail = window_rms(s, sample_rate, 1000, 1200) / head;
+                        println!("[計測] {tag} 100〜200ms {after_attack:.3} / 1000〜1200ms {tail:.3}（0〜30ms 比）");
+                        assert!(after_attack <= 0.65, "{tag}: 叩いた瞬間の強い成分が無い（{after_attack:.3}）");
+                        assert!(tail >= 0.05, "{tag}: 余韻が残っていない（{tail:.3}）");
+                    } else {
+                        // 実測は 0.12〜0.15。
+                        let tail = window_rms(s, sample_rate, 500, 700) / head;
+                        println!("[計測] {tag} 500〜700ms {tail:.3}（0〜30ms 比）");
+                        assert!(tail >= 0.07, "{tag}: 余韻が残っていない（{tail:.3}）");
+                    }
+                }
+            }
+        }
+    }
+
     // 変種の振れ幅が決めた範囲（高さ±1.5%・減衰±5%）に収まっていること。
     #[test]
     fn variant_spread_stays_within_the_designed_range() {
@@ -775,9 +892,48 @@ mod tests {
         assert_eq!(pool.active_count(), 2, "スネアが開きハイハットを止めてしまった");
     }
 
+    // クラッシュ・ライドは、それぞれ自分の組だけで止め合う。新しいクラッシュは前のクラッシュを止め、
+    // ライドも同じ。クラッシュとライド、シンバルとハイハットは互いに止めない。
+    #[test]
+    fn crash_and_ride_each_choke_only_themselves() {
+        let kit = build_free_kit(SR);
+        let index = |name: &str| kit.index_of(name).unwrap_or_else(|| panic!("{name} がキットに無い"));
+        let (crash, ride, open) = (index("crash"), index("ride"), index("hat_open"));
+        let fade = 240;
+        let req = |s: usize| PlayRequest { sound: s as u16, variant: 0, volume: 1.0 };
+        let run = |first: usize, second: usize| {
+            let mut pool = VoicePool::new();
+            pool.start(&kit, req(first), fade);
+            for _ in 0..2000 {
+                pool.mix_next_sample(&kit);
+            }
+            pool.start(&kit, req(second), fade);
+            for _ in 0..fade + 1 {
+                pool.mix_next_sample(&kit);
+            }
+            pool.active_count()
+        };
+
+        assert_eq!(run(crash, crash), 1, "クラッシュどうしで前の音が止まっていない");
+        assert_eq!(run(ride, ride), 1, "ライドどうしで前の音が止まっていない");
+        for (a, b) in [(crash, ride), (ride, crash), (crash, open), (open, crash), (ride, open), (open, ride)] {
+            assert_eq!(run(a, b), 2, "別の組の音を止めてしまった: {} → {}", kit_name(&kit, a), kit_name(&kit, b));
+        }
+        assert_ne!(CRASH_CHOKE_GROUP, HAT_CHOKE_GROUP);
+        assert_ne!(RIDE_CHOKE_GROUP, HAT_CHOKE_GROUP);
+        assert_ne!(CRASH_CHOKE_GROUP, RIDE_CHOKE_GROUP);
+    }
+
+    fn kit_name(kit: &Kit, index: usize) -> &'static str {
+        ["kick", "snare", "hat_closed", "hat_open", "clap", "rim", "tom_low", "tom_high", "crash", "ride"]
+            .into_iter()
+            .find(|name| kit.index_of(name) == Some(index))
+            .unwrap_or("?")
+    }
+
     // 現実的な混合条件での頭打ちの張り付き割合。
     // 閉じハイハットを30ms間隔で連打しつつ、キックとスネアも鳴らす（この3音の場面。
-    // 8音すべてが同時に鳴る場面は実際の打鍵では起こらないので扱わない）。
+    // すべての音が同時に鳴る場面は実際の打鍵では起こらないので扱わない）。
     // 出力は audio.rs と同じ式（合算×VOICE_GAIN→tanh）。張り付き＝出力の絶対値が0.999以上。
     #[test]
     fn realistic_mix_does_not_stick_to_full_scale() {
@@ -796,7 +952,7 @@ mod tests {
 
     fn mixed_scene_stuck_ratio(sample_rate: u32) -> SceneResult {
         let kit = build_free_kit(sample_rate);
-        let picker = VariantPicker::new(8);
+        let picker = VariantPicker::new(kit.sound_count());
         let mut pool = VoicePool::new();
         let (closed, kick_i, snare) =
             (kit.index_of("hat_closed").unwrap(), kit.index_of("kick").unwrap(), kit.index_of("snare").unwrap());
@@ -857,7 +1013,7 @@ mod tests {
             let kit = build_free_kit(sample_rate);
             let elapsed = start.elapsed();
             let rss_after = rss_kb();
-            let bytes: usize = (0..8).map(|i| kit.buffer_bytes(i)).sum();
+            let bytes: usize = (0..kit.sound_count()).map(|i| kit.buffer_bytes(i)).sum();
             println!(
                 "[計測] {sample_rate}Hz: 合成 {:.1} ms / 波形バッファ {:.2} MB / 常駐メモリ増 {:?} KB",
                 elapsed.as_secs_f64() * 1000.0,
@@ -917,7 +1073,7 @@ mod tests {
         assert_eq!(pcm, vec![0, 16384, -16384, 32767]);
     }
 
-    /// 8音×4変種=32個の WAV を書き出す（音声デバイス不要）。
+    /// 10音×4変種=40個の WAV を書き出す（音声デバイス不要）。
     /// 出力先は環境変数 `DRUMCLACK_WAV_DIR`（無ければ `target/wav`）。
     /// 例: `DRUMCLACK_WAV_DIR=wav-out cargo test --release -- --ignored export_wavs`
     #[test]
@@ -933,7 +1089,7 @@ mod tests {
                 count += 1;
             }
         }
-        assert_eq!(count, 32);
+        assert_eq!(count, 40);
         println!("[書き出し] {count} 個の WAV を {dir} に書きました");
     }
 }
