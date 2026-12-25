@@ -42,6 +42,9 @@ src-tauri/gen/schemas/
 *.pfx
 secrets/
 
+# Python（tools/licenses/）の実行時に作られるもの
+__pycache__/
+
 # Playwright（画面のテスト）の出力
 test-results/
 playwright-report/

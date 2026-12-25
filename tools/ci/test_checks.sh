@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# 検査スクリプト（check_csp.sh / check_no_network_crates.sh / check_signature_identifier.sh）の自己テスト。
+# 検査スクリプト（check_csp.sh / check_no_network_crates.sh / check_signature_identifier.sh /
+# check_bundled_licenses.sh）の自己テスト。
 # 「正しいものは通り、悪いものは exit 1 で落ちる」ことを確かめる。
 # 検査が緩んで何でも通すようになっても、CI が気づけるようにするためのもの。
 
@@ -87,5 +88,20 @@ expect_fail "署名の識別子: Identifier= が無い" bash "$HERE/check_signat
 # 完全一致で比べていること（前方一致・部分一致に緩めると、次の2件が通ってしまう）。
 expect_fail "署名の識別子: 期待の後ろに続きがある" bash "$HERE/check_signature_identifier.sh" "$WORK/sig_longer.txt" jp.etbs.drumclack
 expect_fail "署名の識別子: 末尾だけが同じ別の値" bash "$HERE/check_signature_identifier.sh" "$WORK/sig_other.txt" jp.etbs.drumclack
+
+# --- 配布物の中のライセンス ---
+for case_name in ok missing empty changed; do
+  mkdir -p "$WORK/bundle_$case_name"
+  cp "$ROOT/LICENSE" "$ROOT/THIRD-PARTY-LICENSES.txt" "$WORK/bundle_$case_name/"
+done
+rm "$WORK/bundle_missing/THIRD-PARTY-LICENSES.txt"
+: >"$WORK/bundle_empty/LICENSE"
+echo "x" >>"$WORK/bundle_changed/THIRD-PARTY-LICENSES.txt"
+
+expect_pass "配布物のライセンス: 2つとも入っている" bash "$HERE/check_bundled_licenses.sh" "$WORK/bundle_ok" "$ROOT"
+expect_fail "配布物のライセンス: 一覧が無い" bash "$HERE/check_bundled_licenses.sh" "$WORK/bundle_missing" "$ROOT"
+expect_fail "配布物のライセンス: LICENSE が空" bash "$HERE/check_bundled_licenses.sh" "$WORK/bundle_empty" "$ROOT"
+expect_fail "配布物のライセンス: リポジトリの LICENSE も空" bash "$HERE/check_bundled_licenses.sh" "$WORK/bundle_empty" "$WORK/bundle_empty"
+expect_fail "配布物のライセンス: 中身がリポジトリと違う" bash "$HERE/check_bundled_licenses.sh" "$WORK/bundle_changed" "$ROOT"
 
 exit "$failed"
