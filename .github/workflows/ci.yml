@@ -44,7 +44,7 @@ jobs:
           toolchain: stable
 
       - name: shellcheck
-        run: shellcheck tools/ci/check_no_network_crates.sh tools/ci/check_csp.sh tools/ci/check_signature_identifier.sh tools/ci/test_checks.sh
+        run: shellcheck tools/ci/check_no_network_crates.sh tools/ci/check_csp.sh tools/ci/check_signature_identifier.sh tools/ci/check_bundled_licenses.sh tools/ci/test_checks.sh
 
       # 検査が緩んで何でも通すようになっていないこと（悪い入力で exit 1 になること）の確認。
       - name: 検査スクリプトの自己テスト（悪い入力で落ちること）
@@ -55,6 +55,26 @@ jobs:
 
       - name: tauri.conf.json の CSP が変わっていないこと
         run: bash tools/ci/check_csp.sh
+
+  # 外部の部品のライセンス一覧（THIRD-PARTY-LICENSES.txt）の検査。許可していないライセンスやライセンス不明の
+  # 部品が入ったとき、部品を足したり版を上げたりして一覧が古くなったときに落とす。
+  third-party-licenses:
+    name: 外部の部品のライセンス一覧の検査
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # 部品を集める道具は cargo。版が変わって結果が揺れないように固定する（ほかのジョブは stable のまま）。
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: 1.101.0
+
+      - name: 検査スクリプトの自己テスト（欠けた一覧や許可していないライセンスで落ちること）
+        run: python3 tools/licenses/test_third_party_licenses.py
+
+      - name: 一覧が最新で、許可したライセンスの部品だけであること
+        run: python3 tools/licenses/third_party_licenses.py --check
 
   # 画面（web/）の検査。web/ はビルド工程を持たない素の HTML/JS なので、構文の検査と、
   # 素のブラウザで開いて Rust との橋渡しを差し替える画面のテストで確かめる。

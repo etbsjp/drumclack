@@ -211,6 +211,19 @@ Play assignments (used only while the Play screen is open and the Drumclack wind
 | ; | Low tom |
 | Space | Kick |
 
+## License
+
+Drumclack is free software under the GNU General Public License, version 3 or later (GPL-3.0-or-later).
+The full text is in [`LICENSE`](LICENSE).
+
+The app is built with third-party components that keep their own licenses. Their names, versions, licenses, copyright
+notices and sources are listed in [`THIRD-PARTY-LICENSES.txt`](THIRD-PARTY-LICENSES.txt).
+
+Both files also come with the app:
+
+- **Mac**: in Finder, right-click Drumclack, choose "Show Package Contents", then open `Contents/Resources`
+- **Windows**: in the folder where Drumclack is installed (the same folder as `drumclack.exe`)
+
 ## Build from source
 
 You need Rust (stable) and the platform toolchain for Tauri 2. Node.js is not needed to build the app
@@ -228,6 +241,19 @@ npx --yes @tauri-apps/cli@2.11.5 build --bundles msi       # Windows
 
 The bundles are written under `src-tauri/target/release/bundle/`. The continuous integration workflow
 (`.github/workflows/build.yml`) does exactly this and uploads the result.
+
+### Updating the third-party license list
+
+`THIRD-PARTY-LICENSES.txt` is generated from `src-tauri/Cargo.lock`. After adding, removing or updating a dependency,
+run this again and commit the result (Python 3.11 or later and `cargo`; the macOS and Windows components are both
+collected on any OS):
+
+```sh
+python3 tools/licenses/third_party_licenses.py
+```
+
+Continuous integration fails when the list is out of date, or when a component has a license that is unknown or not
+allowed in [`tools/licenses/licenses.toml`](tools/licenses/licenses.toml).
 
 ## Measuring latency
 
@@ -440,6 +466,19 @@ Drumclack の窓は、Microsoft の WebView2 ランタイムで表示します�
 | ; | 低タム |
 | スペース | キック |
 
+## ライセンス
+
+Drumclack は、GNU General Public License のバージョン3か、それ以降の版（GPL-3.0-or-later）で配布する自由なソフトウェアです。
+全文は [`LICENSE`](LICENSE) にあります。
+
+アプリには外部の部品が組み込まれていて、それぞれのライセンスで配布されています。部品の名前・版・ライセンス・著作権表示・
+入手先は [`THIRD-PARTY-LICENSES.txt`](THIRD-PARTY-LICENSES.txt) にまとめています。
+
+どちらのファイルも、アプリと一緒に入っています。
+
+- **Mac**: Finder で Drumclack を右クリックして「パッケージの内容を表示」を選び、`Contents/Resources` を開いた中
+- **Windows**: Drumclack のインストール先（`drumclack.exe` と同じフォルダ）
+
 ## ビルド方法（開発者向け）
 
 Rust（stable）と、Tauri 2 のビルドに必要なプラットフォームのツールチェーンが必要です。アプリのビルドに Node.js は不要です
@@ -462,6 +501,19 @@ CI は、Mac の `.app` の署名の識別子がバンドルの識別子と一�
 CI は Pull Request・`main` ブランチへの push・`v` から始まるタグの push のたびに実行されます。
 **GitHub Actions の Windows 環境では、実際にキー入力を検知できるかの動作確認はできません**（対話的なログインセッションや権限の都合）。
 CI で確認しているのは、ビルドとテスト、配布物の中身（識別子・版数）までです。
+
+### 外部の部品のライセンス一覧の作り直し
+
+`THIRD-PARTY-LICENSES.txt` は `src-tauri/Cargo.lock` から作ります。部品を足す・外す・版を変えるときは、次のコマンドで
+作り直してコミットしてください（Python 3.11 以降と `cargo` が必要。どの OS で動かしても、Mac と Windows 両方の部品を集めます）。
+
+```sh
+python3 tools/licenses/third_party_licenses.py
+```
+
+許可するライセンスは [`tools/licenses/licenses.toml`](tools/licenses/licenses.toml) に書いています。一覧が古いとき、許可に無い
+ライセンスや不明なライセンスの部品が入ったときは CI が落ちます。クレートにライセンス文が入っていない部品は、元のリポジトリの
+文面を `tools/licenses/supplement/` に置いて補います。CI は、配布物の中に `LICENSE` と一覧が入っていることも検査します。
 
 ## テスト
 

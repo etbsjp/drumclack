@@ -2,6 +2,7 @@
 name = "drumclack"
 version = "1.0.0"
 description = "キーを押すたびにドラムの音が鳴る、常駐型のタイピングドラムアプリ"
+license = "GPL-3.0-or-later"
 edition = "2021"
 rust-version = "1.77"
 

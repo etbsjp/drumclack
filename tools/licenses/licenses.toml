@@ -1,0 +1,132 @@
+# 外部の部品（クレート）のライセンス一覧 THIRD-PARTY-LICENSES.txt を作る・検査するための設定。
+# 読むのは third_party_licenses.py。
+
+# 配布物を作る対象。どちらか一方だけで使う部品も一覧に入れる。
+[[targets]]
+triple = "aarch64-apple-darwin"
+label = "macOS"
+
+[[targets]]
+triple = "x86_64-pc-windows-msvc"
+label = "Windows"
+
+# 許可するライセンス（SPDX の識別子）。ここに無いライセンスの部品が入ると検査が落ちる。
+# 足すときは、GPL-3.0-or-later のアプリと一緒に配れることを確かめてから足す。
+#
+# text_contains: そのライセンスの全文にだけ出てくる語句。部品に添えた文面が、申告どおりのライセンス文かを
+#                確かめるために使う（空白・改行・大文字小文字の違いは無視する）。
+# source_notice: 実行ファイルだけを配るときに、元のソースコードの入手先を知らせる必要があるもの。
+[licenses.MIT]
+text_contains = [
+  "Permission is hereby granted, free of charge, to any person obtaining a copy",
+  "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND",
+]
+
+[licenses."Apache-2.0"]
+text_contains = [
+  "TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION",
+  "Grant of Patent License",
+]
+
+[licenses.BSD-3-Clause]
+text_contains = [
+  "Redistribution and use in source and binary forms, with or without modification, are permitted",
+  "endorse or promote products derived from this software without specific prior written permission",
+]
+
+[licenses.Zlib]
+text_contains = [
+  "This software is provided 'as-is', without any express or implied warranty",
+  "Altered source versions must be plainly marked as such",
+]
+
+[licenses."Unicode-3.0"]
+text_contains = [
+  "UNICODE LICENSE V3",
+  "Permission is hereby granted, free of charge, to any person obtaining a copy of data files",
+]
+
+[licenses."MPL-2.0"]
+source_notice = true
+text_contains = [
+  "Mozilla Public License Version 2.0",
+  "Distribution of Executable Form",
+]
+
+# 配られているクレートの中にライセンス文が無い（または足りない）部品へ添える文面。
+# 版まで指定する。版が変わると検査が落ちるので、新しい版で文面が変わっていないかを source で確かめて直す。
+[[supplements]]
+crates = ["alloc-stdlib@0.2.4", "alloc-stdlib@0.3.0"]
+files = ["rust-alloc-no-stdlib-LICENSE.txt"]
+source = "https://github.com/dropbox/rust-alloc-no-stdlib/blob/ae42d22078b98549e987d2f03d12df7b984fde47/LICENSE"
+
+# 元のリポジトリにはライセンスの説明（LICENSE.md）だけがあり、MIT の全文は無いので、下で標準の文面も添える。
+[[supplements]]
+crates = [
+  "block2@0.6.2",
+  "dispatch2@0.3.1",
+  "objc2@0.6.4",
+  "objc2-app-kit@0.3.2",
+  "objc2-core-foundation@0.3.2",
+  "objc2-core-graphics@0.3.2",
+  "objc2-encode@4.1.0",
+  "objc2-exception-helper@0.1.1",
+  "objc2-foundation@0.3.2",
+  "objc2-io-surface@0.3.2",
+  "objc2-web-kit@0.3.2",
+]
+files = ["objc2-LICENSE.txt"]
+source = "https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md"
+
+[[supplements]]
+crates = ["dasp_sample@0.11.0"]
+files = ["dasp-LICENSE-MIT.txt"]
+source = "https://github.com/rustaudio/sample/blob/97c3bb9b2363c0b46ac1633858bf1054fd02a980/LICENSE-MIT"
+
+[[supplements]]
+crates = ["defmt-parser@1.0.0"]
+files = ["defmt-LICENSE-MIT.txt"]
+source = "https://github.com/knurling-rs/defmt/blob/4a8cdb44891ed57b8ff5a023b6bec7137c48708f/LICENSE-MIT"
+
+# クレートの中には CC0 の文面だけがあり、選ぶ側（Apache-2.0）の全文が無い。
+[[supplements]]
+crates = ["dunce@1.0.5"]
+files = ["Apache-2.0.txt"]
+source = "https://www.apache.org/licenses/LICENSE-2.0.txt"
+
+[[supplements]]
+crates = ["selectors@0.38.0"]
+files = ["MPL-2.0.txt"]
+source = "https://www.mozilla.org/media/MPL/2.0/index.txt"
+
+# MIT の全文が、クレートにもその版の元のリポジトリにも無い部品へ添える、標準の文面。
+# siphasher は、著作権表示（COPYING）だけがクレートに入っている（全文は 1.0.3 より後に足された）。
+[[supplements]]
+crates = [
+  "block2@0.6.2",
+  "dispatch2@0.3.1",
+  "objc2@0.6.4",
+  "objc2-app-kit@0.3.2",
+  "objc2-core-foundation@0.3.2",
+  "objc2-core-graphics@0.3.2",
+  "objc2-encode@4.1.0",
+  "objc2-exception-helper@0.1.1",
+  "objc2-foundation@0.3.2",
+  "objc2-io-surface@0.3.2",
+  "objc2-web-kit@0.3.2",
+  "siphasher@1.0.3",
+]
+files = ["MIT.txt"]
+source = "https://spdx.org/licenses/MIT.html"
+
+[[supplements]]
+crates = ["webview2-com@0.38.2", "webview2-com-macros@0.8.1", "webview2-com-sys@0.38.2"]
+files = ["webview2-rs-LICENSE.txt"]
+source = "https://github.com/wravery/webview2-rs/blob/b74dc5e2b394044bea5191052868ce7a106c202c/LICENSE"
+
+# webview2-com-sys は、Microsoft の WebView2 SDK 1.0.3650.58 の WebView2LoaderStatic.lib を同梱していて、
+# Windows の実行ファイルに組み込まれる（同じ版の NuGet パッケージの中身と一致することを確かめた）。
+[[supplements]]
+crates = ["webview2-com-sys@0.38.2"]
+files = ["microsoft-webview2-sdk-LICENSE.txt"]
+source = "https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3650.58"
