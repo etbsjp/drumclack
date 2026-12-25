@@ -55,6 +55,7 @@ text_contains = [
 
 # 配られているクレートの中にライセンス文が無い（または足りない）部品へ添える文面。
 # 版まで指定する。版が変わると検査が落ちるので、新しい版で文面が変わっていないかを source で確かめて直す。
+# note を書くと、一覧のその部品の項目に説明として載る。
 [[supplements]]
 crates = ["alloc-stdlib@0.2.4", "alloc-stdlib@0.3.0"]
 files = ["rust-alloc-no-stdlib-LICENSE.txt"]
@@ -77,6 +78,21 @@ crates = [
 ]
 files = ["objc2-LICENSE.txt"]
 source = "https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md"
+
+# クレートにも元のリポジトリの説明にも作者名・著作権表示が無いので、どこの部品かを一覧の項目に書く。
+# 元に無い著作権表示は作らない。
+[[supplements]]
+crates = [
+  "objc2-app-kit@0.3.2",
+  "objc2-core-foundation@0.3.2",
+  "objc2-core-graphics@0.3.2",
+  "objc2-foundation@0.3.2",
+  "objc2-io-surface@0.3.2",
+  "objc2-web-kit@0.3.2",
+]
+files = []
+note = "The crate names no authors. It is part of the objc2 project: https://github.com/madsmtm/objc2"
+source = "https://github.com/madsmtm/objc2"
 
 [[supplements]]
 crates = ["dasp_sample@0.11.0"]

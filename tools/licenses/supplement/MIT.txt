@@ -1,7 +1,8 @@
 MIT License
 
-(Standard text. The component does not ship a copy of its own; its authors are
-named in its entry in the list of components.)
+(Standard text. The component does not ship a copy of its own. Its authors are
+named in its entry in the list of components where the crate names them;
+otherwise a note in that entry says which project it is part of.)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

@@ -190,6 +190,8 @@ def attach_texts(crates, config):
             for name in supplement["files"]:
                 text = read_text(SUPPLEMENT_DIR / name)
                 crates[key]["texts"].append((f"{name}, from {supplement['source']}", text))
+            if "note" in supplement:
+                crates[key]["note"] = supplement["note"]
     return problems
 
 
@@ -284,6 +286,8 @@ def render(crates, config):
             out.append(f"  Repository: {package['repository']}")
         if any(authors):
             out.append(f"  Authors:    {', '.join(filter(None, authors))}")
+        if "note" in crate:
+            out.append(f"  Note:       {crate['note']}")
         out.append(f"  Used for:   {', '.join(crate['labels'])}")
         numbers = sorted(set(crate.get("numbers", [])))
         out.append(f"  Texts:      {' '.join(f'[{number}]' for number in numbers)}")

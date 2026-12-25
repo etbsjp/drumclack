@@ -131,6 +131,23 @@ class RealListTest(unittest.TestCase):
             type(self)._squashed = " ".join(self.current.split())
         return self._squashed
 
+    def test_standard_mit_text_leads_to_the_authors(self):
+        # 標準の MIT 文には著作権表示が無く、作者は部品の項目を見るよう案内している。
+        # 案内どおり、項目に作者名か、作者名が無いことの説明（その部品の入手先つき）があること。
+        crates = copy.deepcopy(self.crates)
+        tool.attach_texts(crates, self.config)
+        keys = [k for k, c in crates.items() if any(n.startswith("MIT.txt,") for n, _ in c["texts"])]
+        self.assertTrue(keys)
+        for key in keys:
+            with self.subTest(key):
+                name, version = key.split("@")
+                entry = self.current.split(f"\n\n{name} {version}\n  License: ")[1].split("\n\n")[0]
+                if crates[key]["package"]["authors"]:
+                    self.assertRegex(entry, r"\n  Authors:    \S")
+                else:
+                    repository = re.escape(crates[key]["package"]["repository"])
+                    self.assertRegex(entry, rf"\n  Note:       .*names no authors.*{repository}")
+
     def test_mpl_components_have_a_source_link(self):
         section = self.current.split("Part 1: ")[0]
         mpl = [k for k, c in self.crates.items() if "MPL-2.0" in c["package"]["license"]]
