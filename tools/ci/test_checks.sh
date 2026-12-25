@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 検査スクリプト（check_csp.sh / check_no_network_crates.sh / check_signature_identifier.sh /
-# check_bundled_licenses.sh）の自己テスト。
+# check_bundled_licenses.sh / check_rust_std_licenses.sh）の自己テスト。
 # 「正しいものは通り、悪いものは exit 1 で落ちる」ことを確かめる。
 # 検査が緩んで何でも通すようになっても、CI が気づけるようにするためのもの。
 
@@ -90,18 +90,55 @@ expect_fail "署名の識別子: 期待の後ろに続きがある" bash "$HERE/
 expect_fail "署名の識別子: 末尾だけが同じ別の値" bash "$HERE/check_signature_identifier.sh" "$WORK/sig_other.txt" jp.etbs.drumclack
 
 # --- 配布物の中のライセンス ---
-for case_name in ok missing empty changed; do
+for case_name in ok missing no_rust_std empty changed; do
   mkdir -p "$WORK/bundle_$case_name"
-  cp "$ROOT/LICENSE" "$ROOT/THIRD-PARTY-LICENSES.txt" "$WORK/bundle_$case_name/"
+  cp "$ROOT/LICENSE" "$ROOT/THIRD-PARTY-LICENSES.txt" "$ROOT/RUST-STANDARD-LIBRARY-LICENSES.html" \
+    "$WORK/bundle_$case_name/"
 done
 rm "$WORK/bundle_missing/THIRD-PARTY-LICENSES.txt"
+rm "$WORK/bundle_no_rust_std/RUST-STANDARD-LIBRARY-LICENSES.html"
 : >"$WORK/bundle_empty/LICENSE"
 echo "x" >>"$WORK/bundle_changed/THIRD-PARTY-LICENSES.txt"
 
-expect_pass "配布物のライセンス: 2つとも入っている" bash "$HERE/check_bundled_licenses.sh" "$WORK/bundle_ok" "$ROOT"
+expect_pass "配布物のライセンス: 3つとも入っている" bash "$HERE/check_bundled_licenses.sh" "$WORK/bundle_ok" "$ROOT"
 expect_fail "配布物のライセンス: 一覧が無い" bash "$HERE/check_bundled_licenses.sh" "$WORK/bundle_missing" "$ROOT"
+expect_fail "配布物のライセンス: 標準ライブラリの表示が無い" bash "$HERE/check_bundled_licenses.sh" "$WORK/bundle_no_rust_std" "$ROOT"
 expect_fail "配布物のライセンス: LICENSE が空" bash "$HERE/check_bundled_licenses.sh" "$WORK/bundle_empty" "$ROOT"
 expect_fail "配布物のライセンス: リポジトリの LICENSE も空" bash "$HERE/check_bundled_licenses.sh" "$WORK/bundle_empty" "$WORK/bundle_empty"
 expect_fail "配布物のライセンス: 中身がリポジトリと違う" bash "$HERE/check_bundled_licenses.sh" "$WORK/bundle_changed" "$ROOT"
+
+# --- Rust の標準ライブラリの表示 ---
+# 偽の rustc（1.2.3）と、その Rust に付属する表示を置いて、リポジトリ側だけを変える。
+RUST_DOC="$WORK/sysroot/share/doc/rust"
+mkdir -p "$WORK/bin" "$RUST_DOC"
+echo "notice of 1.2.3" >"$RUST_DOC/COPYRIGHT-library.html"
+cat >"$WORK/bin/rustc" <<EOF
+#!/usr/bin/env bash
+case "\$1" in
+  --version) echo "rustc 1.2.3 (0000000 2000-01-01)" ;;
+  --print) echo "$WORK/sysroot" ;;
+esac
+EOF
+chmod +x "$WORK/bin/rustc"
+
+# 引数: 場合の名前、rust-toolchain.toml の版、表示の中身
+make_rust_repo() {
+  mkdir -p "$WORK/rust_$1"
+  printf '[toolchain]\nchannel = "%s"\n' "$2" >"$WORK/rust_$1/rust-toolchain.toml"
+  printf '%s' "$3" >"$WORK/rust_$1/RUST-STANDARD-LIBRARY-LICENSES.html"
+}
+make_rust_repo ok 1.2.3 $'notice of 1.2.3\n'
+make_rust_repo version 1.2.4 $'notice of 1.2.3\n'
+make_rust_repo floating stable $'notice of 1.2.3\n'
+make_rust_repo notice 1.2.3 $'notice of 1.2.2\n'
+make_rust_repo missing 1.2.3 ""
+rm "$WORK/rust_missing/RUST-STANDARD-LIBRARY-LICENSES.html"
+
+check_rust_std=(env "PATH=$WORK/bin:$PATH" bash "$HERE/check_rust_std_licenses.sh")
+expect_pass "標準ライブラリの表示: ビルドに使う Rust と同じ" "${check_rust_std[@]}" "$WORK/rust_ok"
+expect_fail "標準ライブラリの表示: Rust の版が違う" "${check_rust_std[@]}" "$WORK/rust_version"
+expect_fail "標準ライブラリの表示: 版を固定していない" "${check_rust_std[@]}" "$WORK/rust_floating"
+expect_fail "標準ライブラリの表示: 中身が別の版" "${check_rust_std[@]}" "$WORK/rust_notice"
+expect_fail "標準ライブラリの表示: 表示が無い" "${check_rust_std[@]}" "$WORK/rust_missing"
 
 exit "$failed"

@@ -53,6 +53,20 @@ text_contains = [
   "Distribution of Executable Form",
 ]
 
+# Rust の標準ライブラリの表示（RUST-STANDARD-LIBRARY-LICENSES.html）に載っているが、配布物には入らない部品。
+# 表示は全 OS 分とテスト用の部品を含む。そのうち、上の許可に無いライセンスか、source_notice のライセンスのものだけを書く。
+# Rust の版を上げて検査が落ちたら、その版のソース（rustup component add rust-src）の library/ を別の場所へコピーし、
+#   RUSTC_BOOTSTRAP=1 cargo tree -p sysroot -e normal --target <対象の triple>
+# に出てこないことを、上の対象ごとに確かめてから直す。
+[rust_std]
+not_in_app = [
+  "fortanix-sgx-abi-0.6.1", # MPL-2.0
+  "gmp-mpfr-sys-1.7.1", # LGPL-3.0+
+  "rug-1.30.0", # LGPL-3.0+
+  "rustc_apfloat-0.2.3+llvm-462a31f5a5ab", # Apache-2.0 WITH LLVM-exception
+  "syscalls-0.6.18", # BSD-2-Clause
+]
+
 # 配られているクレートの中にライセンス文が無い（または足りない）部品へ添える文面。
 # 版まで指定する。版が変わると検査が落ちるので、新しい版で文面が変わっていないかを source で確かめて直す。
 # note を書くと、一覧のその部品の項目に説明として載る。

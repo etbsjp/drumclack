@@ -1,0 +1,5 @@
+# 配布物をビルドする Rust の版。標準ライブラリのライセンス表示（RUST-STANDARD-LIBRARY-LICENSES.html）と
+# そろえる必要があるため固定する。上げるときは .github/workflows/ の toolchain: も同じ版にして、
+# python3 tools/licenses/third_party_licenses.py で表示を作り直す。
+[toolchain]
+channel = "1.101.0"
