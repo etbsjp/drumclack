@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 配布物の中のフォルダに、LICENSE と THIRD-PARTY-LICENSES.txt が入っていて、空でなく、
+# 配布物の中のフォルダに、LICENSE・外部の部品の一覧・Rust の標準ライブラリの表示が入っていて、空でなく、
 # リポジトリにあるものと中身が同じであることを確かめる。
 #
 # 使い方: check_bundled_licenses.sh <配布物の中のフォルダ> [リポジトリのフォルダ]
@@ -12,7 +12,7 @@ BUNDLED_DIR="${1:?配布物の中のフォルダを渡してください}"
 REPO_DIR="${2:-.}"
 
 failed=0
-for name in LICENSE THIRD-PARTY-LICENSES.txt; do
+for name in LICENSE THIRD-PARTY-LICENSES.txt RUST-STANDARD-LIBRARY-LICENSES.html; do
   bundled="$BUNDLED_DIR/$name"
   if [ ! -f "$bundled" ]; then
     echo "NG: 配布物に $name が入っていません（${BUNDLED_DIR}）" >&2

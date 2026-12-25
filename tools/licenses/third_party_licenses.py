@@ -7,10 +7,16 @@
 
 部品は src-tauri/Cargo.lock の版どおりに `cargo metadata` で集め、ライセンス文は各クレートに
 入っているファイルをそのまま写す。設定（許可するライセンス・対象の OS・足りない文面の補い）は licenses.toml。
+
+Rust の標準ライブラリは Cargo.lock に出てこないので、Rust に付属する公式の表示（COPYRIGHT-library.html）を
+RUST-STANDARD-LIBRARY-LICENSES.html として丸ごと写す。版は rust-toolchain.toml で固定した Rust にそろえるため、
+作り直すときはその版の Rust が要る。--check はリポジトリの中身だけを調べるので、どの版の cargo でも動く
+（ビルドに使う Rust との照合は tools/ci/check_rust_std_licenses.sh）。
 """
 
 import argparse
 import difflib
+import html
 import json
 import os
 import re
@@ -25,12 +31,21 @@ MANIFEST = ROOT / "src-tauri" / "Cargo.toml"
 CONFIG = HERE / "licenses.toml"
 SUPPLEMENT_DIR = HERE / "supplement"
 OUTPUT = ROOT / "THIRD-PARTY-LICENSES.txt"
+RUST_TOOLCHAIN = ROOT / "rust-toolchain.toml"
+RUST_STD_OUTPUT = ROOT / "RUST-STANDARD-LIBRARY-LICENSES.html"
 
 CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"
 LICENSE_FILE = re.compile(r"^(un)?licen[sc]e|^copying|^copyright|^notice|^authors|^third.?party", re.IGNORECASE)
 # 名前が似ているだけのソースコード（copying.rs など）は除く。
 SOURCE_SUFFIXES = {".rs", ".json", ".toml"}
 RULE = "=" * 80
+# GPL-3.0 第7条による追加の許可。担当者が了承した文なので、言い回しを変えない（README の日英にも同じ文がある）。
+ADDITIONAL_PERMISSION = (
+    "Additional permission under GNU GPL version 3 section 7: If you modify this Program, or any covered work, "
+    "by linking or combining it with the Microsoft WebView2 Loader (or a modified version of that library), "
+    "containing parts covered by the terms of its license, the licensors of this Program grant you additional "
+    "permission to convey the resulting work."
+)
 
 
 # --- 部品を集める ---------------------------------------------------------------
@@ -45,6 +60,10 @@ def cargo(*args):
     ).stdout
 
 
+def cargo_metadata(target):
+    return json.loads(cargo("metadata", "--format-version", "1", "--filter-platform", target["triple"]))
+
+
 def collect_crates(config):
     """配布物の対象ごとに、アプリから通常の依存（ビルド用・テスト用を除く）でたどれる部品を集める。
 
@@ -53,9 +72,7 @@ def collect_crates(config):
     """
     crates = {}
     for target in config["targets"]:
-        data = json.loads(
-            cargo("metadata", "--format-version", "1", "--filter-platform", target["triple"])
-        )
+        data = cargo_metadata(target)
         packages = {p["id"]: p for p in data["packages"]}
         nodes = {n["id"]: n for n in data["resolve"]["nodes"]}
         root = data["resolve"]["root"]
@@ -73,12 +90,92 @@ def collect_crates(config):
     return dict(sorted(crates.items(), key=lambda item: item[0].split("@")))
 
 
-def cargo_tree_crates(target):
+def cargo_tree_crates(target, edges="normal"):
     """`cargo tree` が数える部品（アプリ自身を除く）。一覧の漏れを別の経路で確かめるために使う。"""
-    out = cargo("tree", "-e", "normal", "--target", target["triple"], "--prefix", "none", "-f", "{p}")
+    out = cargo("tree", "-e", edges, "--target", target["triple"], "--prefix", "none", "-f", "{p}")
     lines = [line.split() for line in out.splitlines() if line.strip()]
     root = (lines[0][0], lines[0][1])
     return {f"{l[0]}@{l[1].removeprefix('v')}" for l in lines if (l[0], l[1]) != root}
+
+
+def host_only_crates(target, tree):
+    """tree のうち、作業しているパソコンの OS のためだけに入った、配布物に関係のない部品。
+
+    `cargo tree` は、ビルド中だけ動く部品（proc-macro）の先を、target ではなく作業しているパソコンの OS で数える。
+    そこで、proc-macro を通ってしか届かず、かつ target 向けの依存関係（`cargo metadata`。作業している OS に
+    左右されない）のどこにも出てこないものを選ぶ。片方だけで選ぶと、本当の漏れまで見逃す。
+    """
+    only_through_macros = tree - cargo_tree_crates(target, "normal,no-proc-macro")
+    data = cargo_metadata(target)
+    names = {p["id"]: f"{p['name']}@{p['version']}" for p in data["packages"]}
+    return only_through_macros - {names[node["id"]] for node in data["resolve"]["nodes"]}
+
+
+# --- Rust の標準ライブラリ ------------------------------------------------------
+
+
+def pinned_rust_version():
+    return tomllib.loads(RUST_TOOLCHAIN.read_text(encoding="utf-8"))["toolchain"]["channel"]
+
+
+def read_rust_std_from_toolchain(version):
+    """いま使える Rust に付属する標準ライブラリの表示を（中身, 見つかった問題）で返す。"""
+
+    def rustc(*args):
+        # rustup は作業フォルダの rust-toolchain.toml を見て版を選ぶので、リポジトリの中で動かす。
+        return subprocess.run(
+            ["rustc", *args], check=True, stdout=subprocess.PIPE, encoding="utf-8", cwd=ROOT
+        ).stdout
+
+    actual = rustc("--version").split()[1]
+    if actual != version:
+        return b"", [
+            f"Rust {actual} が動いています。標準ライブラリの表示は Rust {version}（rust-toolchain.toml）から写すので、"
+            "rustup で入れた Rust で作り直してください"
+        ]
+    path = Path(rustc("--print", "sysroot").strip()) / "share" / "doc" / "rust" / "COPYRIGHT-library.html"
+    if not path.is_file():
+        return b"", [f"Rust {version} に標準ライブラリの表示がありません: {path}"]
+    return path.read_bytes(), []
+
+
+def rust_std_crates(page):
+    """標準ライブラリの表示に載っている外部の部品を {名前-版: ライセンス式} で読む。"""
+    crates = {}
+    for entry in page.split("<h3>")[1:]:
+        name = entry.split("</h3>")[0].split()[-1]
+        license_line = re.search(r"<b>License:</b>(.*?)</p>", entry)
+        crates[name] = html.unescape(license_line[1]).strip() if license_line else ""
+    return crates
+
+
+def check_rust_std(page, config):
+    """標準ライブラリの部品に、許可の一覧に無いものや、入手先を知らせる必要があるものが増えていないか。
+
+    公式の表示は全 OS 分とテスト用の部品を含む。配布物に入らないと確かめたものだけを licenses.toml に書く。
+    """
+    crates = rust_std_crates(page)
+    if not crates:
+        return [f"{RUST_STD_OUTPUT.name} から標準ライブラリの部品を読めません"]
+    not_in_app = config["rust_std"]["not_in_app"]
+    problems = [
+        f"licenses.toml の rust_std にある {name} は、標準ライブラリの表示にありません"
+        for name in not_in_app
+        if name not in crates
+    ]
+    for name, expression in crates.items():
+        if name in not_in_app:
+            continue
+        try:
+            allowed = expression_allowed(expression, lambda license_id: license_id in config["licenses"])
+        except ValueError:
+            allowed = False
+        if not allowed or needs_source_notice(expression, config):
+            problems.append(
+                f"標準ライブラリの部品 {name}（{expression or '不明'}）が配布物に入るかを確かめてください。"
+                "入らないなら licenses.toml の rust_std に足し、入るなら許可と入手先の表示を足してください"
+            )
+    return problems
 
 
 # --- ライセンスの判定 -----------------------------------------------------------
@@ -222,15 +319,14 @@ def check_licenses(crates, config):
 # --- 一覧を書く -----------------------------------------------------------------
 
 
-def needs_source_notice(crate, config):
-    expression = crate["package"]["license"] or ""
+def needs_source_notice(expression, config):
     return any(
         rule.get("source_notice") and name in re.split(r"[\s()/]+", expression)
         for name, rule in config["licenses"].items()
     )
 
 
-def render(crates, config):
+def render(crates, config, rust_version):
     # 空白の違いしかない文面は1つにまとめ、番号で参照する。
     groups = {}
     for key, crate in crates.items():
@@ -246,6 +342,9 @@ def render(crates, config):
         RULE,
         "",
         "Drumclack itself is licensed under GPL-3.0-or-later (see the LICENSE file next to this one).",
+        "",
+        ADDITIONAL_PERMISSION,
+        "",
         f"The distributed app for {labels} is built with the {len(crates)} third-party components (Rust crates)",
         "listed below. Each keeps its own license. The list also covers components used only while compiling",
         "(procedural macros) and optional ones that may not end up in the app.",
@@ -253,6 +352,11 @@ def render(crates, config):
         "Part 1 lists the components. Part 2 has the copyright notices and license texts, copied as they are;",
         "the numbers in brackets in Part 1 point to them. Where a component offers a choice of licenses",
         '("OR"), all texts that come with it are included.',
+        "",
+        f"The app also contains the Rust standard library (Rust {rust_version}), which is not in the list below.",
+        f"Its copyright notices and license texts are in {RUST_STD_OUTPUT.name}, next to this",
+        "file. That is the notice file that comes with Rust, copied as it is. It covers every platform Rust",
+        "supports and also test tools, so it names components that are not in this app.",
         "",
         "This file is generated from src-tauri/Cargo.lock by tools/licenses/third_party_licenses.py.",
         "Do not edit it by hand.",
@@ -266,7 +370,7 @@ def render(crates, config):
         "",
     ]
     for crate in crates.values():
-        if needs_source_notice(crate, config):
+        if needs_source_notice(crate["package"]["license"] or "", config):
             name, version = crate["package"]["name"], crate["package"]["version"]
             out.append(f"- {name} {version}")
             out.append(f"  https://static.crates.io/crates/{name}/{name}-{version}.crate")
@@ -319,11 +423,12 @@ def listed_crates(text):
     }
 
 
-def build(config):
+def build(config, rust_std_page):
     """部品を集めて一覧を作る。（一覧の文面, 見つかった問題）を返す。"""
     crates = collect_crates(config)
     problems = attach_texts(crates, config) + check_licenses(crates, config)
-    text = render(crates, config)
+    problems += check_rust_std(rust_std_page, config)
+    text = render(crates, config, pinned_rust_version())
     return text, problems + private_paths_in(text)
 
 
@@ -349,9 +454,11 @@ def compare_with_tree(current, config):
     for target in config["targets"]:
         tree = cargo_tree_crates(target)
         listed = {key for key, labels in have.items() if target["label"] in labels}
-        missing = sorted(tree - listed)
+        host_only = host_only_crates(target, tree)
+        missing = sorted(tree - host_only - listed)
         report.append(
-            f"{target['label']}（{target['triple']}）: cargo tree {len(tree)} / 一覧 {len(listed)} / 漏れ {len(missing)}"
+            f"{target['label']}（{target['triple']}）: cargo tree {len(tree)}"
+            f"（うち作業しているパソコンの OS だけの部品 {len(host_only)}） / 一覧 {len(listed)} / 漏れ {len(missing)}"
         )
         problems += [f"cargo tree にある部品が一覧にありません（{target['label']}）: {key}" for key in missing]
     return report, problems
@@ -363,12 +470,21 @@ def main():
     args = parser.parse_args()
 
     config = tomllib.loads(CONFIG.read_text(encoding="utf-8"))
-    text, problems = build(config)
+    if args.check:
+        rust_std = RUST_STD_OUTPUT.read_bytes() if RUST_STD_OUTPUT.exists() else b""
+    else:
+        rust_std, problems = read_rust_std_from_toolchain(pinned_rust_version())
+        if problems:
+            print(f"NG: {problems[0]}", file=sys.stderr)
+            return 1
+
+    text, problems = build(config, rust_std.decode("utf-8"))
     if args.check:
         current = OUTPUT.read_text(encoding="utf-8") if OUTPUT.exists() else ""
         problems += compare(current, text)
     elif not problems:
         OUTPUT.write_text(text, encoding="utf-8", newline="\n")
+        RUST_STD_OUTPUT.write_bytes(rust_std)
         current = text
     else:
         current = None

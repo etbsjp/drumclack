@@ -39,7 +39,8 @@
     ],
     "resources": {
       "../LICENSE": "LICENSE",
-      "../THIRD-PARTY-LICENSES.txt": "THIRD-PARTY-LICENSES.txt"
+      "../THIRD-PARTY-LICENSES.txt": "THIRD-PARTY-LICENSES.txt",
+      "../RUST-STANDARD-LIBRARY-LICENSES.html": "RUST-STANDARD-LIBRARY-LICENSES.html"
     },
     "macOS": {
       "signingIdentity": "-"

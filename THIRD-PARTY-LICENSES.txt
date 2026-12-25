@@ -2,6 +2,9 @@ Third-party components in Drumclack
 ================================================================================
 
 Drumclack itself is licensed under GPL-3.0-or-later (see the LICENSE file next to this one).
+
+Additional permission under GNU GPL version 3 section 7: If you modify this Program, or any covered work, by linking or combining it with the Microsoft WebView2 Loader (or a modified version of that library), containing parts covered by the terms of its license, the licensors of this Program grant you additional permission to convey the resulting work.
+
 The distributed app for macOS and Windows is built with the 282 third-party components (Rust crates)
 listed below. Each keeps its own license. The list also covers components used only while compiling
 (procedural macros) and optional ones that may not end up in the app.
@@ -9,6 +12,11 @@ listed below. Each keeps its own license. The list also covers components used o
 Part 1 lists the components. Part 2 has the copyright notices and license texts, copied as they are;
 the numbers in brackets in Part 1 point to them. Where a component offers a choice of licenses
 ("OR"), all texts that come with it are included.
+
+The app also contains the Rust standard library (Rust 1.101.0), which is not in the list below.
+Its copyright notices and license texts are in RUST-STANDARD-LIBRARY-LICENSES.html, next to this
+file. That is the notice file that comes with Rust, copied as it is. It covers every platform Rust
+supports and also test tools, so it names components that are not in this app.
 
 This file is generated from src-tauri/Cargo.lock by tools/licenses/third_party_licenses.py.
 Do not edit it by hand.

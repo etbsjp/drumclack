@@ -1,0 +1,2 @@
+# Rust に付属するファイルとバイト単位で比べるので、Windows で取り出しても改行を変えない。
+/RUST-STANDARD-LIBRARY-LICENSES.html -text linguist-generated

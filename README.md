@@ -216,18 +216,23 @@ Play assignments (used only while the Play screen is open and the Drumclack wind
 Drumclack is free software under the GNU General Public License, version 3 or later (GPL-3.0-or-later).
 The full text is in [`LICENSE`](LICENSE).
 
+> Additional permission under GNU GPL version 3 section 7: If you modify this Program, or any covered work, by linking or combining it with the Microsoft WebView2 Loader (or a modified version of that library), containing parts covered by the terms of its license, the licensors of this Program grant you additional permission to convey the resulting work.
+
 The app is built with third-party components that keep their own licenses. Their names, versions, licenses, copyright
 notices and sources are listed in [`THIRD-PARTY-LICENSES.txt`](THIRD-PARTY-LICENSES.txt).
+The notices for the Rust standard library, which is also part of the app, are in
+[`RUST-STANDARD-LIBRARY-LICENSES.html`](RUST-STANDARD-LIBRARY-LICENSES.html) (open it in a browser).
 
-Both files also come with the app:
+All three files also come with the app:
 
 - **Mac**: in Finder, right-click Drumclack, choose "Show Package Contents", then open `Contents/Resources`
 - **Windows**: in the folder where Drumclack is installed (the same folder as `drumclack.exe`)
 
 ## Build from source
 
-You need Rust (stable) and the platform toolchain for Tauri 2. Node.js is not needed to build the app
-(the screen is plain static files in `web/`).
+You need Rust and the platform toolchain for Tauri 2. The Rust version is pinned in
+[`rust-toolchain.toml`](rust-toolchain.toml); [rustup](https://rustup.rs/) picks it up by itself.
+Node.js is not needed to build the app (the screen is plain static files in `web/`).
 
 ```sh
 # Run a development build
@@ -245,15 +250,16 @@ The bundles are written under `src-tauri/target/release/bundle/`. The continuous
 ### Updating the third-party license list
 
 `THIRD-PARTY-LICENSES.txt` is generated from `src-tauri/Cargo.lock`. After adding, removing or updating a dependency,
-run this again and commit the result (Python 3.11 or later and `cargo`; the macOS and Windows components are both
-collected on any OS):
+or changing the Rust version in `rust-toolchain.toml`, run this again and commit the result (Python 3.11 or later and
+the pinned Rust; the macOS and Windows components are both collected on any OS):
 
 ```sh
 python3 tools/licenses/third_party_licenses.py
 ```
 
 Continuous integration fails when the list is out of date, or when a component has a license that is unknown or not
-allowed in [`tools/licenses/licenses.toml`](tools/licenses/licenses.toml).
+allowed in [`tools/licenses/licenses.toml`](tools/licenses/licenses.toml). The same command copies
+`RUST-STANDARD-LIBRARY-LICENSES.html` from the pinned Rust; the build fails when it does not match the Rust in use.
 
 ## Measuring latency
 
@@ -471,17 +477,29 @@ Drumclack の窓は、Microsoft の WebView2 ランタイムで表示します�
 Drumclack は、GNU General Public License のバージョン3か、それ以降の版（GPL-3.0-or-later）で配布する自由なソフトウェアです。
 全文は [`LICENSE`](LICENSE) にあります。
 
+これに加えて、Microsoft WebView2 Loader（Windows 版で画面の表示に使う、ソースが公開されていない Microsoft のライブラリ）と
+組み合わせて配ることを認めています。GPL-3.0 の第7条による追加の許可で、このプログラムやそれを元にした著作物を、
+WebView2 Loader（改変版を含む）とリンクするか組み合わせる形で改変し、Loader のライセンスの条件が及ぶ部分が含まれる場合も、
+できあがったものを配布できます。
+正文は次の英文です（日本語は説明のための訳です）。
+
+> Additional permission under GNU GPL version 3 section 7: If you modify this Program, or any covered work, by linking or combining it with the Microsoft WebView2 Loader (or a modified version of that library), containing parts covered by the terms of its license, the licensors of this Program grant you additional permission to convey the resulting work.
+
 アプリには外部の部品が組み込まれていて、それぞれのライセンスで配布されています。部品の名前・版・ライセンス・著作権表示・
 入手先は [`THIRD-PARTY-LICENSES.txt`](THIRD-PARTY-LICENSES.txt) にまとめています。
+同じくアプリに組み込まれている Rust の標準ライブラリの表示は
+[`RUST-STANDARD-LIBRARY-LICENSES.html`](RUST-STANDARD-LIBRARY-LICENSES.html) にあります（ブラウザで開けます）。
 
-どちらのファイルも、アプリと一緒に入っています。
+3つのファイルとも、アプリと一緒に入っています。
 
 - **Mac**: Finder で Drumclack を右クリックして「パッケージの内容を表示」を選び、`Contents/Resources` を開いた中
 - **Windows**: Drumclack のインストール先（`drumclack.exe` と同じフォルダ）
 
 ## ビルド方法（開発者向け）
 
-Rust（stable）と、Tauri 2 のビルドに必要なプラットフォームのツールチェーンが必要です。アプリのビルドに Node.js は不要です
+Rust と、Tauri 2 のビルドに必要なプラットフォームのツールチェーンが必要です。Rust の版は
+[`rust-toolchain.toml`](rust-toolchain.toml) で固定していて、[rustup](https://rustup.rs/) を使っていれば自動で選ばれます。
+アプリのビルドに Node.js は不要です
 （フロントエンドはビルド不要の静的ファイル `web/` をそのまま使います）。画面のテスト（後述）を動かすときだけ Node.js 22 以降を使います。
 
 ```sh
@@ -505,7 +523,8 @@ CI で確認しているのは、ビルドとテスト、配布物の中身（�
 ### 外部の部品のライセンス一覧の作り直し
 
 `THIRD-PARTY-LICENSES.txt` は `src-tauri/Cargo.lock` から作ります。部品を足す・外す・版を変えるときは、次のコマンドで
-作り直してコミットしてください（Python 3.11 以降と `cargo` が必要。どの OS で動かしても、Mac と Windows 両方の部品を集めます）。
+作り直してコミットしてください（Python 3.11 以降と、`rust-toolchain.toml` で固定した版の Rust が必要。どの OS で動かしても、
+Mac と Windows 両方の部品を集めます）。`--check` を付けると、書き換えずに検査だけします。
 
 ```sh
 python3 tools/licenses/third_party_licenses.py
@@ -513,7 +532,11 @@ python3 tools/licenses/third_party_licenses.py
 
 許可するライセンスは [`tools/licenses/licenses.toml`](tools/licenses/licenses.toml) に書いています。一覧が古いとき、許可に無い
 ライセンスや不明なライセンスの部品が入ったときは CI が落ちます。クレートにライセンス文が入っていない部品は、元のリポジトリの
-文面を `tools/licenses/supplement/` に置いて補います。CI は、配布物の中に `LICENSE` と一覧が入っていることも検査します。
+文面を `tools/licenses/supplement/` に置いて補います。CI は、配布物の中に `LICENSE`・一覧・標準ライブラリの表示が入っていることも検査します。
+
+`RUST-STANDARD-LIBRARY-LICENSES.html` は、Rust に付属する公式の表示（`COPYRIGHT-library.html`）を同じコマンドでそのまま写したものです。
+Rust の版を上げるときは、`rust-toolchain.toml` と `.github/workflows/` の `toolchain:` を同じ版に直してから、同じコマンドで作り直します。
+ビルドに使う Rust と表示の版が食い違うと、CI の `tools/ci/check_rust_std_licenses.sh` が落ちます。
 
 ## テスト
 
