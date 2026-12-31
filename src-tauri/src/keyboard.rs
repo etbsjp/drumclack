@@ -621,9 +621,9 @@ mod dispatch_tests {
         }
     }
 
-    // 余韻の長いクラッシュを文字キーに割り当てて1秒に10回の速さで5秒打っても、
+    // 余韻の長いクラッシュを文字キーに割り当てて80msごと（1秒に12回あまり）の速さで5秒打っても、
     // その間に押したスペースのキックが毎回鳴ること（同時発音の16音を使い切らない）。
-    // クラッシュの止め合いの組を外すと、2.6秒の余韻が重なって16音が埋まり、途中からキックが鳴らなくなる。
+    // クラッシュの止め合いの組を外すと、1.5秒の余韻が重なって16音が埋まり、途中からキックが鳴らなくなる。
     #[test]
     fn fast_crash_on_letters_never_keeps_the_space_kick_from_sounding() {
         let mut rig = Rig::new(None);
@@ -636,9 +636,9 @@ mod dispatch_tests {
         let mut pool = VoicePool::new();
         let (mut crashes, mut kicks_requested, mut kicks_started) = (0, 0, 0);
 
-        // 5秒を10ms刻みで進める。文字キーは100msごと、スペースは500msごと（文字キーの50ms後）。
+        // 5秒を10ms刻みで進める。文字キーは80msごと、スペースは500msごと。
         for step in 0..500 {
-            if step % 10 == 0 {
+            if step % 8 == 0 {
                 for request in rig.tap_requests("KeyA") {
                     assert_eq!(usize::from(request.sound), crash, "文字キーでクラッシュが鳴る");
                     pool.start(&kit, request, fade);
@@ -659,7 +659,7 @@ mod dispatch_tests {
             }
         }
 
-        assert_eq!(crashes, 50, "1秒に10回×5秒");
+        assert_eq!(crashes, 63, "80msごとに5秒");
         assert_eq!(kicks_requested, 10);
         assert_eq!(kicks_started, kicks_requested, "鳴らなかったキックがある");
     }
